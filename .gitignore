@@ -1,0 +1,30 @@
+# Logs y salidas de depuración
+*.log
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+logs/
+
+# Redirecciones que han quedado con rutas de Windows como nombre de archivo
+*AppDataLocalTemp*
+
+# Dependencias y compilados
+node_modules/
+dist/
+.angular/
+coverage/
+
+# Variables de entorno (se versiona solo la plantilla .env.example)
+.env
+.env.*
+!.env.example
+
+# Sistema y editores
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json

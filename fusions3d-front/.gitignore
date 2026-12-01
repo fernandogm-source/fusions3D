@@ -10,6 +10,9 @@
 /node_modules
 npm-debug.log
 yarn-error.log
+*.log
+logs/
+*AppDataLocalTemp*
 
 # IDEs and editors
 .idea/
