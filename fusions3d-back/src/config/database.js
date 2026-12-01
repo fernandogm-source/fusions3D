@@ -3,6 +3,7 @@ const Profile = require('../models/profile.model');
 const RevokedToken = require('../models/revoked-token.model');
 const RefreshToken = require('../models/refresh-token.model');
 const VariantLike = require('../models/variant-like.model');
+const IdempotencyKey = require('../models/idempotency-key.model');
 
 async function connectDB() {
   const uri = process.env.MONGODB_URI;
@@ -17,6 +18,7 @@ async function connectDB() {
   await RevokedToken.createIndexes();
   await RefreshToken.createIndexes();
   await VariantLike.createIndexes();
+  await IdempotencyKey.createIndexes();
   console.log('MongoDB conectado');
 }
 

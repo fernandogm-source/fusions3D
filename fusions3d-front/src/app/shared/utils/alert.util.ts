@@ -8,24 +8,28 @@ const themedSwal = Swal.mixin({
   customClass: { popup: 'fusions3d-swal' },
 });
 
-/** Muestra un mensaje de error. */
-export function showError(message: string, title = 'Error'): void {
-  void themedSwal.fire({
+/** Avisos en forma de toast arriba a la derecha: no bloquean la pantalla. */
+const toastSwal = themedSwal.mixin({
+  toast: true,
+  position: 'top-end',
+  showConfirmButton: false,
+  timer: 3500,
+  timerProgressBar: true,
+});
+
+/** Muestra un mensaje de error sin bloquear la pantalla. */
+export function showError(message: string, title?: string): void {
+  void toastSwal.fire({
     icon: 'error',
-    title,
-    text: message,
-    confirmButtonText: 'Aceptar',
+    ...(title ? { title, text: message } : { title: message }),
   });
 }
 
-/** Muestra un mensaje de éxito que se cierra solo. */
-export function showSuccess(message: string, title = '¡Correcto!'): void {
-  void themedSwal.fire({
+/** Muestra un mensaje de éxito sin bloquear la pantalla. */
+export function showSuccess(message: string, title?: string): void {
+  void toastSwal.fire({
     icon: 'success',
-    title,
-    text: message,
-    timer: 2200,
-    showConfirmButton: false,
+    ...(title ? { title, text: message } : { title: message }),
   });
 }
 

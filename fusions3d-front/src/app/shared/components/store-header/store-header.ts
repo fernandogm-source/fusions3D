@@ -3,6 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { AuthStore } from '../../../core/store/auth.store';
+import { CartStore } from '../../../core/store/cart.store';
 import { ProfileStore } from '../../../core/store/profile.store';
 import { SearchInput } from '../search-input/search-input';
 import { UserAvatar } from '../user-avatar/user-avatar';
@@ -18,6 +19,7 @@ export class StoreHeader {
   private readonly router = inject(Router);
   protected readonly auth = inject(AuthStore);
   protected readonly profile = inject(ProfileStore);
+  protected readonly cart = inject(CartStore);
   protected readonly mobileSearchOpen = signal(false);
   protected readonly initial = computed(() => this.auth.user()?.username.charAt(0).toUpperCase() ?? '');
 
@@ -27,6 +29,14 @@ export class StoreHeader {
     effect(() => {
       if (this.auth.isAuthenticated() && !this.profile.profile()) {
         void this.profile.load();
+      }
+    });
+
+    effect(() => {
+      if (this.auth.isAuthenticated()) {
+        void this.cart.load();
+      } else {
+        this.cart.clear();
       }
     });
   }

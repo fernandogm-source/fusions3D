@@ -28,15 +28,15 @@ export class ApiService {
       .pipe(timeout(this.timeoutMs), map((res) => this.unwrap(res)));
   }
 
-  post<T>(endpoint: string, body: unknown, timeoutMs = this.timeoutMs): Observable<T> {
+  post<T>(endpoint: string, body: unknown, timeoutMs = this.timeoutMs, headers?: Record<string, string>): Observable<T> {
     return this.http
-      .post<ApiResponse<T>>(this.buildUrl(endpoint), body)
+      .post<ApiResponse<T>>(this.buildUrl(endpoint), body, { headers })
       .pipe(timeout(timeoutMs), map((res) => this.unwrap(res)));
   }
 
-  patch<T>(endpoint: string, body: unknown): Observable<T> {
+  patch<T>(endpoint: string, body: unknown, headers?: Record<string, string>): Observable<T> {
     return this.http
-      .patch<ApiResponse<T>>(this.buildUrl(endpoint), body)
+      .patch<ApiResponse<T>>(this.buildUrl(endpoint), body, { headers })
       .pipe(timeout(this.timeoutMs), map((res) => this.unwrap(res)));
   }
 
@@ -46,9 +46,9 @@ export class ApiService {
       .pipe(timeout(this.timeoutMs), map((res) => this.unwrap(res)));
   }
 
-  delete<T>(endpoint: string): Observable<T> {
+  delete<T>(endpoint: string, headers?: Record<string, string>): Observable<T> {
     return this.http
-      .delete<ApiResponse<T>>(this.buildUrl(endpoint))
+      .delete<ApiResponse<T>>(this.buildUrl(endpoint), { headers })
       .pipe(timeout(this.timeoutMs), map((res) => this.unwrap(res)));
   }
 

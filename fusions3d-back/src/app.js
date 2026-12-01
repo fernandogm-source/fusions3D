@@ -16,6 +16,7 @@ const profileRoutes = require('./routes/profile.routes');
 const roleRoutes = require('./routes/role.routes');
 const userRoutes = require('./routes/user.routes');
 const reviewRoutes = require('./routes/review.routes');
+const cartRoutes = require('./routes/cart.routes');
 const { _auth } = require('./middlewares/auth.middleware');
 const { _admin } = require('./middlewares/admin.middleware');
 const { validateJwtConfig } = require('./utils/jwt.util');
@@ -35,7 +36,7 @@ app.use(morgan('dev'));
 app.use(cors({
   origin: process.env.CORS_ORIGIN || 'http://localhost:4200',
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key', 'If-Match'],
   credentials: true
 }));
 
@@ -54,6 +55,7 @@ app.get('/health', (_req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/profiles', profileRoutes);
 app.use('/api/shop', shopRoutes);
+app.use('/api/cart', cartRoutes);
 app.use('/api', _auth, _admin);
 
 app.use('/api/prints', printRoutes);

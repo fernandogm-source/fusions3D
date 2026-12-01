@@ -153,6 +153,50 @@ class ShopRepository {
     return category && material ? variant : null;
   }
 
+  /** Variantes visibles por id (mismas reglas que findVisibleVariantBySlug), con datos de impresión y material. */
+  async findVisibleVariantsByIds(ids) {
+    const variants = await PrintVariant.find({ _id: { $in: ids }, ...ACTIVE })
+      .select('printId materialId sku slug color salePrice')
+      .lean();
+    if (variants.length === 0) return [];
+
+    const printIds = [...new Set(variants.map((variant) => String(variant.printId)))];
+    const materialIds = [...new Set(variants.map((variant) => String(variant.materialId)))];
+
+    const prints = await Print.find({ _id: { $in: printIds }, ...PUBLISHED }).select('name slug categoryId').lean();
+    const categoryIds = [...new Set(prints.map((print) => String(print.categoryId)))];
+
+    const [categories, materials] = await Promise.all([
+      Category.find({ _id: { $in: categoryIds }, ...PUBLISHED }).select('_id').lean(),
+      Material.find({ _id: { $in: materialIds }, ...ACTIVE }).select('name').lean()
+    ]);
+
+    const printById = new Map(prints.map((print) => [String(print._id), print]));
+    const visibleCategoryIds = new Set(categories.map((category) => String(category._id)));
+    const materialById = new Map(materials.map((material) => [String(material._id), material]));
+
+    return variants.flatMap((variant) => {
+      const print = printById.get(String(variant.printId));
+      const material = materialById.get(String(variant.materialId));
+
+      if (!print || !visibleCategoryIds.has(String(print.categoryId)) || !material) return [];
+
+      return [{ ...variant, printName: print.name, printSlug: print.slug, materialName: material.name }];
+    });
+  }
+
+  async findPrintCovers(printIds) {
+    return Image.find({
+      entityType: 'Print',
+      entityId: { $in: printIds },
+      status: 'published',
+      isActive: true
+    })
+      .sort({ isCover: -1, position: 1 })
+      .select('entityId imageUrl altText')
+      .lean();
+  }
+
   async findPublishedCategoryIdsBySlugs(slugs) {
     const categories = await Category.find({ slug: { $in: slugs }, ...PUBLISHED }).select('_id').lean();
     return categories.map((category) => category._id);

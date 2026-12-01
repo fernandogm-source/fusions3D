@@ -1,7 +1,7 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const mongoose = require('mongoose');
-const { MongoMemoryServer } = require('mongodb-memory-server');
+const { MongoMemoryReplSet } = require('mongodb-memory-server');
 
 const app = require('../../src/app');
 const Category = require('../../src/models/category.model');
@@ -60,7 +60,7 @@ async function get(path) {
 }
 
 before(async () => {
-  mongod = await MongoMemoryServer.create();
+  mongod = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
   await mongoose.connect(mongod.getUri('fusions3d-test'));
   await Promise.all([Print.createIndexes(), PrintVariant.createIndexes()]);
   await seed();

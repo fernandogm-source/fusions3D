@@ -1,0 +1,92 @@
+<section class="page-enter flex flex-col gap-8">
+  <app-page-header
+    eyebrow="Compra"
+    title="Carrito"
+    description="Revisa las impresiones que vas a pedir."
+  />
+
+  @if (store.loading() && !store.cart()) {
+    <div class="card p-10 text-center text-ink-muted" aria-busy="true">Cargando tu carrito…</div>
+  } @else if (store.error() && !store.cart()) {
+    <app-error-state title="No se ha podido cargar el carrito" [message]="store.error()!" (retry)="retry()" />
+  } @else if (!store.items().length) {
+    <app-empty-state title="Tu carrito está vacío" message="Añade impresiones desde su detalle para verlas aquí.">
+      <a routerLink="/shop" class="btn btn-primary">Ir al catálogo</a>
+    </app-empty-state>
+  } @else {
+    <div class="grid gap-8 lg:grid-cols-[1fr_20rem] lg:items-start">
+      <ul class="flex flex-col gap-4" [attr.aria-busy]="store.loading()">
+        @for (item of store.items(); track item.variantId) {
+          <li class="card flex gap-4 p-4">
+            <a
+              [routerLink]="['/shop', item.printSlug]"
+              [queryParams]="{ variant: item.variantSlug }"
+              class="h-24 w-24 shrink-0 overflow-hidden rounded-xl bg-elevated sm:h-28 sm:w-28"
+            >
+              <img [src]="imageOf(item)" [alt]="item.printName" loading="lazy" class="h-full w-full object-cover" />
+            </a>
+
+            <div class="flex min-w-0 flex-1 flex-col gap-1">
+              <a
+                [routerLink]="['/shop', item.printSlug]"
+                [queryParams]="{ variant: item.variantSlug }"
+                class="font-display text-lg font-semibold leading-snug text-ink hover:text-brand-light"
+              >
+                {{ item.printName }}
+              </a>
+              <p class="text-sm text-ink-muted">{{ item.color }} · {{ item.materialName }}</p>
+              <p class="text-sm text-ink-muted">{{ price(item.unitPrice) }} / unidad</p>
+
+              <div class="mt-auto flex flex-wrap items-center justify-between gap-3 pt-3">
+                <div class="flex items-center gap-2" role="group" aria-label="Cantidad">
+                  <button
+                    type="button"
+                    class="btn btn-ghost !p-2"
+                    aria-label="Quitar una unidad"
+                    [disabled]="store.pendingId() === item.variantId"
+                    (click)="store.decrement(item.variantId)"
+                  >−</button>
+                  <span class="w-8 text-center font-medium text-ink" aria-live="polite">{{ item.quantity }}</span>
+                  <button
+                    type="button"
+                    class="btn btn-ghost !p-2"
+                    aria-label="Añadir una unidad"
+                    [disabled]="store.pendingId() === item.variantId"
+                    (click)="store.increment(item.variantId)"
+                  >+</button>
+                </div>
+
+                <p class="font-display text-lg font-semibold text-ink">{{ price(item.totalPrice) }}</p>
+
+                <button
+                  type="button"
+                  class="btn btn-action btn-action-delete"
+                  [disabled]="store.pendingId() === item.variantId"
+                  (click)="store.remove(item.variantId)"
+                >Eliminar</button>
+              </div>
+            </div>
+          </li>
+        }
+      </ul>
+
+      <aside class="card flex flex-col gap-4 p-6 lg:sticky lg:top-24" aria-label="Resumen del carrito">
+        <h2 class="font-display text-lg font-semibold text-ink">Resumen</h2>
+        <p class="text-sm text-ink-muted">
+          {{ store.totalItems() === 1 ? '1 artículo' : store.totalItems() + ' artículos' }}
+        </p>
+        <div class="flex items-center justify-between border-t border-line pt-4">
+          <span class="text-ink-muted">Total</span>
+          <span class="font-display text-2xl font-semibold text-brand-light">{{ price(store.totalPrice()) }}</span>
+        </div>
+        <a routerLink="/carrito/resumen" class="btn btn-primary">Ir al resumen</a>
+        <button
+          type="button"
+          class="btn btn-action btn-action-delete"
+          [disabled]="store.pendingId() !== null"
+          (click)="emptyCart()"
+        >Vaciar carrito</button>
+      </aside>
+    </div>
+  }
+</section>

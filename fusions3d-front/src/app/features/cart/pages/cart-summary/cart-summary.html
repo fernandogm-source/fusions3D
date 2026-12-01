@@ -1,0 +1,47 @@
+<section class="page-enter flex flex-col gap-8">
+  <app-page-header
+    eyebrow="Compra"
+    title="Resumen del pedido"
+    description="Revisa el pedido antes de finalizar la compra."
+  />
+
+  <a routerLink="/carrito" class="w-fit text-sm text-ink-muted hover:text-ink">← Volver al carrito</a>
+
+  @if (store.loading() && !store.cart()) {
+    <div class="card p-10 text-center text-ink-muted" aria-busy="true">Cargando el resumen…</div>
+  } @else if (store.error() && !store.cart()) {
+    <app-error-state title="No se ha podido cargar el resumen" [message]="store.error()!" (retry)="retry()" />
+  } @else if (!store.items().length) {
+    <app-empty-state title="No hay nada que resumir" message="Tu carrito está vacío.">
+      <a routerLink="/shop" class="btn btn-primary">Ir al catálogo</a>
+    </app-empty-state>
+  } @else {
+    <div class="grid gap-8 lg:grid-cols-[1fr_20rem] lg:items-start">
+      <ul class="card divide-y divide-line">
+        @for (item of store.items(); track item.variantId) {
+          <li class="flex items-center justify-between gap-4 p-4">
+            <div class="min-w-0">
+              <p class="truncate font-medium text-ink">{{ item.printName }}</p>
+              <p class="text-sm text-ink-muted">{{ item.color }} · {{ item.materialName }}</p>
+            </div>
+            <div class="shrink-0 text-right">
+              <p class="font-semibold text-ink">{{ price(item.totalPrice) }}</p>
+              <p class="text-sm text-ink-muted">{{ item.quantity }} × {{ price(item.unitPrice) }}</p>
+            </div>
+          </li>
+        }
+      </ul>
+
+      <aside class="card flex flex-col gap-4 p-6 lg:sticky lg:top-24" aria-label="Total del pedido">
+        <p class="text-sm text-ink-muted">
+          {{ store.totalItems() === 1 ? '1 artículo' : store.totalItems() + ' artículos' }}
+        </p>
+        <div class="flex items-center justify-between border-t border-line pt-4">
+          <span class="text-ink-muted">Total</span>
+          <span class="font-display text-2xl font-semibold text-brand-light">{{ price(store.totalPrice()) }}</span>
+        </div>
+        <button type="button" class="btn btn-primary" disabled>Checkout (próximamente)</button>
+      </aside>
+    </div>
+  }
+</section>

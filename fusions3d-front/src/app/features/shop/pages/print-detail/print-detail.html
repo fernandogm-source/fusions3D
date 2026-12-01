@@ -90,6 +90,17 @@
             (select)="selectVariant($event)"
           />
         </section>
+
+        @if (store.selectedVariant(); as variant) {
+          <button
+            type="button"
+            class="btn btn-primary w-full sm:w-auto"
+            [disabled]="cart.pendingId() === variant._id"
+            (click)="addToCart()"
+          >
+            Añadir al carrito
+          </button>
+        }
       </div>
     </div>
 

@@ -2,7 +2,7 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const mongoose = require('mongoose');
 const jwt = require('jsonwebtoken');
-const { MongoMemoryServer } = require('mongodb-memory-server');
+const { MongoMemoryReplSet } = require('mongodb-memory-server');
 
 process.env.JWT_SECRET ??= 'test-access-secret-with-at-least-32-bytes!!';
 process.env.JWT_REFRESH_SECRET ??= 'test-refresh-secret-with-at-least-32-bytes!';
@@ -66,7 +66,7 @@ async function request(method, path, accessToken) {
 const likesPath = (slug) => `/variants/${slug}/likes`;
 
 before(async () => {
-  mongod = await MongoMemoryServer.create();
+  mongod = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
   await mongoose.connect(mongod.getUri('fusions3d-test'));
   await Promise.all([
     Print.createIndexes(),

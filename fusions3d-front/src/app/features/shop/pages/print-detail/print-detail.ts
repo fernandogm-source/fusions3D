@@ -1,6 +1,7 @@
 import { Component, computed, effect, inject, input, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ShopImage, ShopVariant } from '../../../../core/models/shop.model';
+import { CartStore } from '../../../../core/store/cart.store';
 import { Carousel } from '../../../../shared/components/carousel/carousel';
 import { EmptyState } from '../../../../shared/components/empty-state/empty-state';
 import { ErrorState } from '../../../../shared/components/error-state/error-state';
@@ -24,6 +25,7 @@ export class ShopPrintDetailPage {
   /** Variante preseleccionada desde la URL (`?variant=`). */
   readonly variant = input<string>();
   protected readonly store = inject(ShopPrintStore);
+  protected readonly cart = inject(CartStore);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
 
@@ -68,6 +70,13 @@ export class ShopPrintDetailPage {
 
   protected retry(): void {
     void this.store.load(this.slug(), this.variant() ?? null);
+  }
+
+  /** Añade la variante seleccionada al carrito. Sin sesión, vuelve aquí tras el login. */
+  protected addToCart(): void {
+    const variant = this.store.selectedVariant();
+    if (!variant) return;
+    void this.cart.add(variant._id, this.router.url);
   }
 
   /**
