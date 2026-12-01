@@ -68,7 +68,7 @@ Las valoraciones de la tienda se muestran en el detalle de impresión (`/shop/:s
 - `ShopReviewsStore` (`shop/store/shop-reviews.store.ts`) gestiona la lista, los filtros, el formulario del modal y las acciones. `PrintReviewsService` y `AdminReviewsService` encapsulan las llamadas HTTP.
 - Los errores de los comentarios se muestran dentro del modal, así que `errorInterceptor` no añade el aviso emergente en esas rutas.
 
-En el panel, la sección "Comentarios" (solo ADMIN) muestra primero las impresiones con comentarios, con su número y media. Desde ahí se abre el listado de una impresión con su análisis de sentimiento (porcentajes de positivos, neutros y negativos y un resumen generado con IA) y los comentarios, filtrables por estrellas, con la opción de borrarlos.
+En el panel, la sección "Comentarios" (solo ADMIN) muestra primero las impresiones con comentarios, con su número y media, con buscador por nombre, orden (nombre, media o número de comentarios, de mayor a menor o de menor a mayor) y paginación. Desde ahí se abre el listado de una impresión con su análisis de sentimiento (porcentajes de positivos, neutros y negativos y un resumen generado con IA) y los comentarios, filtrables por estrellas, con la opción de borrarlos.
 
 El registro (`/register`) valida email, nombre de usuario (3 a 30 caracteres) y contraseña de al menos 12 caracteres, con confirmación. Al crear la cuenta lleva a `/login?registered=1`; no inicia sesión automáticamente.
 
@@ -168,6 +168,16 @@ En el panel, la cabecera sustituye a la antigua topbar. En móvil no hay botón 
 | Pedidos | `/admin/orders` (buscador de usuarios) | — | `/admin/orders/users/:userId` (pedidos del usuario, filtros por fecha y código) y `/admin/orders/users/:userId/orders/:id` (detalle) | — |
 
 El perfil de un admin se muestra dentro del panel (con sidebar). El de un cliente se muestra dentro del layout de tienda.
+
+#### Listados del panel
+
+Impresiones, variantes, comentarios (impresiones con comentarios) y los pedidos de un usuario comparten el mismo comportamiento:
+
+- **Estado en la URL**: la búsqueda (`search`), la página (`page`), la papelera (`trash`, en impresiones y variantes) y el orden (`sort`, en comentarios) están en los query params. Recargar o volver atrás conserva el estado.
+- **Búsqueda sin parpadeos**: la búsqueda espera 300 ms tras la última tecla. Cada cambio cancela o descarta la petición anterior, y los resultados previos se mantienen hasta que llegan los nuevos.
+- **Peticiones silenciosas**: las búsquedas, paginaciones y filtros se piden con `ApiService.get(..., { silent: true })`, que no activa el loader global (`SKIP_GLOBAL_LOADER`). El loader solo aparece en las acciones que lo necesitan (cargar un detalle, guardar, borrar).
+- **Paginación de 10 en 10** con `app-pagination`. Si una página queda vacía tras borrar, la URL pasa a la última página disponible.
+- Helpers compartidos: `shared/utils/admin-list-query.util.ts` (leer y escribir el estado de la URL) y `core/models/page.model.ts` (`Page<T>`, `CatalogPageQuery` y `ADMIN_PAGE_LIMIT`).
 
 La papelera se abre desde el listado de cada feature y no tiene una ruta independiente. Las features se cargan bajo demanda con `loadChildren`.
 

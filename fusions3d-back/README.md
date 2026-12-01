@@ -168,6 +168,8 @@ Base URL: `http://localhost:3000`. Todos los recursos de negocio usan el prefijo
 
 `{resource}` puede ser `prints`, `categories`, `materials`, `print-variants` o `roles`. Todas estas rutas, incluidas las lecturas, requieren una sesión de ADMIN: la cookie `fusions3d_access` que emite el login, o `Authorization: Bearer <access token>` para clientes sin cookies. La ruta `/api/users` también está montada y requiere ADMIN.
 
+Para el panel, `prints` y `print-variants` tienen además un listado paginado, `GET /page`, con `search`, `view` (`catalog` para las no eliminadas o `trash` para la papelera), `page` y `limit` (máximo 50). Devuelve `{ items, total, page, limit }`. En `prints`, `search` filtra por nombre de la impresión. En `print-variants`, `search` filtra por el nombre de la impresión asociada, no por SKU. Los listados originales (`GET /` y los demás) siguen devolviendo un array completo, que usan el catálogo público, el dashboard y los formularios.
+
 Las rutas de Profile requieren un token válido y comprueban propiedad. ADMIN puede especificar `?userId=<id>` para consultar o actualizar el perfil de otro usuario, incluso si su cuenta está inactiva o eliminada lógicamente. El `userId` no se acepta en el cuerpo de actualización. `avatarUrl` acepta una URL HTTP/HTTPS o `null` para quitar el avatar; la imagen se aloja fuera de la API.
 
 ### Tienda pública
@@ -232,6 +234,7 @@ Montadas en `/api/reviews`, detrás de `_auth` y `_admin`.
 | Método | Endpoint | Descripción |
 |---|---|---|
 | GET | `/api/reviews/prints` | Impresiones con comentarios: `{ _id, name, slug, reviewCount, ratingAverage }` |
+| GET | `/api/reviews/prints/page?search=&sort=&page=1&limit=10` | Igual que el anterior, paginado: `{ items, total, page, limit }`. `search` filtra por nombre de impresión (sin distinguir mayúsculas). `sort`: `name` (por defecto), `rating_desc`, `rating_asc`, `reviews_desc` o `reviews_asc`. `limit` máximo 50 |
 | GET | `/api/reviews?page=1&limit=20&stars=1,2&printId=<PRINT_ID>` | Listado paginado de comentarios de todas las impresiones, con `printName`. `limit` máximo 50 |
 | GET | `/api/reviews/prints/:printId/sentiment` | Análisis de sentimiento de la impresión con IA (ver más abajo) |
 | DELETE | `/api/reviews/:id` | Borra cualquier comentario y recalcula las estadísticas de la variante |
@@ -276,6 +279,10 @@ Montado en `/api/checkout`. Requiere sesión de cualquier usuario activo (`_auth
 | POST | `/api/checkout` | Convierte el carrito en un pedido pagado. Requiere `Idempotency-Key`. Devuelve `201` con `{ order: { id, name, amount, status, createdAt }, version }` |
 | GET | `/api/checkout/orders?page=1&limit=10` | Pedidos del usuario, más recientes primero: `{ orders, total, page, limit }`. `limit` máximo 50 |
 | GET | `/api/checkout/orders/:id` | Detalle del pedido: `{ order, items, payment, ticket }` |
+| GET | `/api/orders?userId=<USER_ID>&code=&from=&to=&page=1&limit=10` | Pedidos de cualquier usuario (solo ADMIN): `{ orders, total, page, limit }`. `code` busca por código sin distinguir mayúsculas. `from` (incluido) y `to` (excluido) son instantes ISO; el front envía el inicio del día local. `from` debe ser anterior a `to` |
+| GET | `/api/orders/:id` | Detalle de cualquier pedido (solo ADMIN), mismo formato que el del cliente |
+| GET | `/api/orders?userId=<USER_ID>&code=&from=&to=&page=1&limit=10` | Pedidos de cualquier usuario (solo ADMIN): `{ orders, total, page, limit }`. `code` busca por código sin distinguir mayúsculas. `from` (incluido) y `to` (excluido) son instantes ISO; el front envía el inicio del día local. `from` debe ser anterior a `to` |
+| GET | `/api/orders/:id` | Detalle de cualquier pedido (solo ADMIN), mismo formato que el del cliente |
 
 - **Pedido**: cada pedido recibe un `code` único generado al crearse (`F3D-` seguido de 8 caracteres alfanuméricos sin caracteres ambiguos, p. ej. `F3D-7K2QWM9P`). Tiene un índice único en la colección. El importe es el total del carrito en el momento del checkout.
 - **Líneas**: `items` contiene `variantId`, `printName`, `color`, `cover`, `price` (precio unitario en el momento de la compra), `quantity` y `totalPrice`.
