@@ -19,6 +19,15 @@ class PrintVariantController {
     }
   }
 
+  async getPage(req, res, next) {
+    try {
+      const data = await service.getPage(req.query);
+      res.status(200).json({ success: true, data });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async getById(req, res, next) {
     try {
       const data = await service.getById(req.params.id);

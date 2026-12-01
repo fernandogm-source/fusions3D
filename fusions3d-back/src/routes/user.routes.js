@@ -1,7 +1,7 @@
 const express = require('express');
 const controller = require('../controllers/user.controller');
 const { validate } = require('../middlewares/validation.middleware');
-const { createUserSchema, updateUserSchema, updateUserRoleSchema } = require('../schemas/user.schema');
+const { createUserSchema, updateUserSchema, updateUserRoleSchema, userSearchQuerySchema } = require('../schemas/user.schema');
 const { idParamSchema } = require('../schemas/common.schema');
 const { _auth } = require('../middlewares/auth.middleware');
 const { _admin } = require('../middlewares/admin.middleware');
@@ -10,7 +10,7 @@ const router = express.Router();
 
 router.use(_auth, _admin);
 
-router.get('/', controller.getAll);
+router.get('/', validate(userSearchQuerySchema, 'query'), controller.getAll);
 router.get('/soft-deleted', controller.getSoftDeleted);
 router.get('/active', controller.getActive);
 router.get('/inactive', controller.getInactive);

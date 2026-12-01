@@ -1,11 +1,11 @@
 <section class="page-enter flex flex-col gap-8">
   <app-page-header
-    eyebrow="Cuenta"
+    [eyebrow]="admin ? 'Administración' : 'Cuenta'"
     [title]="invoice()?.order?.code ?? 'Factura'"
-    description="Resumen de tu pedido."
+    [description]="admin ? 'Resumen del pedido del usuario.' : 'Resumen de tu pedido.'"
   />
 
-  <a routerLink="/perfil/facturas" class="w-fit text-sm text-ink-muted hover:text-ink">← Volver a mis facturas</a>
+  <a [routerLink]="backLink" class="w-fit text-sm text-ink-muted hover:text-ink">{{ backLabel }}</a>
 
   @if (loading() && !invoice()) {
     <div class="card p-10 text-center text-ink-muted" aria-busy="true">Cargando la factura…</div>

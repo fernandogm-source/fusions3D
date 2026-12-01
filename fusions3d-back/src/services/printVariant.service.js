@@ -5,6 +5,7 @@ const Material = require('../models/material.model');
 const { AppError } = require('../utils/app.error');
 const { toSlug } = require('../utils/slug.util');
 const { attachDependencyIssues } = require('../utils/dependency-issues.util');
+const { escapeRegex } = require('../utils/search.util');
 const identifiers = require('./variant-identifiers.service');
 
 const DEPENDENCIES = [
@@ -29,6 +30,22 @@ class PrintVariantService {
 
   async getSoftDeleted() {
     return attachDependencyIssues(await repository.findSoftDeleted(), DEPENDENCIES);
+  }
+
+  async getPage({ search, view, page, limit }) {
+    const filter = { deletedAt: view === 'trash' ? { $ne: null } : null };
+
+    if (search) {
+      const printIds = await Print.find({ name: { $regex: escapeRegex(search), $options: 'i' } }).distinct('_id');
+      filter.printId = { $in: printIds };
+    }
+
+    const [items, total] = await Promise.all([
+      repository.findPage(filter, { skip: (page - 1) * limit, limit }),
+      repository.countPage(filter)
+    ]);
+
+    return { items: attachDependencyIssues(items, DEPENDENCIES), total, page, limit };
   }
 
   async getById(id) {

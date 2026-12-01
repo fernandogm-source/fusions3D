@@ -16,6 +16,14 @@ class PrintVariantRepository {
     return PrintVariant.find({ deletedAt: { $ne: null } }).sort({ sku: 1 }).populate(POPULATE).lean();
   }
 
+  async countPage(filter) {
+    return PrintVariant.countDocuments(filter);
+  }
+
+  async findPage(filter, { skip, limit }) {
+    return PrintVariant.find(filter).sort({ sku: 1, _id: 1 }).skip(skip).limit(limit).populate(POPULATE).lean();
+  }
+
   async findById(id) {
     return PrintVariant.findOne({ _id: id, deletedAt: null }).populate(POPULATE).lean();
   }

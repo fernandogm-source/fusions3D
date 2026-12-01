@@ -165,6 +165,7 @@ En el panel, la cabecera sustituye a la antigua topbar. En móvil no hay botón 
 | Roles | `/admin/roles` | `/admin/roles/nuevo` | — | `/admin/roles/:id/editar` |
 | Usuarios | `/admin/users` | `/admin/users/nuevo` | — | `/admin/users/:id/editar` |
 | Comentarios | `/admin/reviews` (impresiones con comentarios) | — | `/admin/reviews/:printId` (comentarios y sentimiento) | — |
+| Pedidos | `/admin/orders` (buscador de usuarios) | — | `/admin/orders/users/:userId` (pedidos del usuario, filtros por fecha y código) y `/admin/orders/users/:userId/orders/:id` (detalle) | — |
 
 El perfil de un admin se muestra dentro del panel (con sidebar). El de un cliente se muestra dentro del layout de tienda.
 
@@ -194,6 +195,7 @@ Base URL: `${environment.apiUrl}`. Recursos:
 | Checkout y facturas | `/checkout`, `/checkout/orders`, `/checkout/orders/:id` (`CheckoutService`) |
 | Valoraciones de la tienda | `/shop/prints/:slug/reviews`, `/reviews/summary`, `/reviews/ai-summary`, `/reviews/me` (`PrintReviewsService`) |
 | Comentarios (panel) | `/reviews`, `/reviews/prints`, `/reviews/prints/:printId/sentiment` (`AdminReviewsService`) |
+| Pedidos (panel) | `/orders?userId=`, `/orders/:id` (`AdminOrdersService`); búsqueda de usuarios con `/users?search=` (`UsersService`) |
 | Impresiones | `/prints` |
 | Categorías | `/categories` |
 | Materiales | `/materials` |

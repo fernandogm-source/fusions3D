@@ -7,7 +7,17 @@ const Profile = require('../models/profile.model');
 const PrintSentiment = require('../models/print-sentiment.model');
 const PrintReviewSummary = require('../models/print-review-summary.model');
 
+const { escapeRegex } = require('../utils/search.util');
+
 const MAX_LIST = 50;
+
+const PRINT_SORTS = {
+  name: { name: 1, _id: 1 },
+  rating_desc: { ratingAverage: -1, reviewCount: -1, name: 1, _id: 1 },
+  rating_asc: { ratingAverage: 1, reviewCount: -1, name: 1, _id: 1 },
+  reviews_desc: { reviewCount: -1, ratingAverage: -1, name: 1, _id: 1 },
+  reviews_asc: { reviewCount: 1, ratingAverage: -1, name: 1, _id: 1 }
+};
 
 class VariantReviewRepository {
   findVariantsByPrintId(printId) {
@@ -47,6 +57,33 @@ class VariantReviewRepository {
       { $project: { _id: 1, name: '$print.name', slug: '$print.slug', reviewCount: 1, ratingAverage: 1 } },
       { $sort: { name: 1 } }
     ]);
+  }
+
+  async findPrintSummariesPage({ search, sort, skip, limit }) {
+    const match = search ? { name: { $regex: escapeRegex(search), $options: 'i' } } : {};
+    const [result] = await VariantReview.aggregate([
+      { $lookup: { from: 'print_variants', localField: 'variantId', foreignField: '_id', as: 'variant' } },
+      { $unwind: '$variant' },
+      {
+        $group: {
+          _id: '$variant.printId',
+          reviewCount: { $sum: 1 },
+          ratingAverage: { $avg: '$rating' }
+        }
+      },
+      { $lookup: { from: 'prints', localField: '_id', foreignField: '_id', as: 'print' } },
+      { $unwind: '$print' },
+      { $project: { _id: 1, name: '$print.name', slug: '$print.slug', reviewCount: 1, ratingAverage: 1 } },
+      { $match: match },
+      {
+        $facet: {
+          items: [{ $sort: PRINT_SORTS[sort] }, { $skip: skip }, { $limit: limit }],
+          total: [{ $count: 'count' }]
+        }
+      }
+    ]);
+
+    return { items: result.items, total: result.total[0]?.count ?? 0 };
   }
 
   async findVariantIdsByPrintId(printId) {

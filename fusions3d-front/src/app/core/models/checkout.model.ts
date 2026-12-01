@@ -36,3 +36,14 @@ export interface CheckoutOrderDetail {
 export interface CheckoutResult {
   order: CheckoutOrder;
 }
+
+/** Filtros del listado de pedidos de un usuario en el panel (`/api/orders`). */
+export interface AdminOrdersQuery {
+  code?: string;
+  /** Inicio del primer día incluido, en ISO. */
+  from?: string;
+  /** Inicio del día siguiente al último incluido, en ISO (exclusivo). */
+  to?: string;
+  page: number;
+  limit: number;
+}

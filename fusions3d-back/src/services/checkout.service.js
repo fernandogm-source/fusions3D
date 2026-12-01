@@ -6,6 +6,8 @@ const { AppError } = require('../utils/app.error');
 
 const roundCurrency = (value) => Math.round(value * 100) / 100;
 
+const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 const toOrderSummary = (order) => ({
   id: String(order._id),
   code: order.code,
@@ -65,6 +67,32 @@ class CheckoutService {
     };
   }
 
+  async listOrdersForAdmin({ userId, code, from, to, page, limit }) {
+    const filter = { userId };
+
+    if (code) {
+      filter.code = { $regex: escapeRegex(code), $options: 'i' };
+    }
+
+    if (from || to) {
+      filter.createdAt = {};
+      if (from) filter.createdAt.$gte = from;
+      if (to) filter.createdAt.$lt = to;
+    }
+
+    const [orders, total] = await Promise.all([
+      repository.findOrdersForAdmin(filter, { skip: (page - 1) * limit, limit }),
+      repository.countOrdersForAdmin(filter)
+    ]);
+
+    return {
+      orders: orders.map(toOrderSummary),
+      total,
+      page,
+      limit
+    };
+  }
+
   async getOrder(userId, orderId) {
     const order = await repository.findOrderByIdForUser(orderId, userId);
 
@@ -72,6 +100,20 @@ class CheckoutService {
       throw new AppError('Pedido no encontrado', 404, 'ORDER_NOT_FOUND');
     }
 
+    return this.buildOrderDetail(order);
+  }
+
+  async getOrderForAdmin(orderId) {
+    const order = await repository.findOrderById(orderId);
+
+    if (!order) {
+      throw new AppError('Pedido no encontrado', 404, 'ORDER_NOT_FOUND');
+    }
+
+    return this.buildOrderDetail(order);
+  }
+
+  async buildOrderDetail(order) {
     const [items, payment, ticket] = await Promise.all([
       repository.findOrderItems(order._id),
       repository.findPaymentByOrder(order._id),

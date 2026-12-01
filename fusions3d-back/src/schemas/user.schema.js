@@ -21,8 +21,13 @@ const updateUserRoleSchema = z.object({
   role: objectId('Rol')
 }).strict();
 
+const userSearchQuerySchema = z.object({
+  search: z.string().trim().max(100).optional()
+});
+
 module.exports = {
   createUserSchema,
   updateUserSchema,
-  updateUserRoleSchema
+  updateUserRoleSchema,
+  userSearchQuerySchema
 };

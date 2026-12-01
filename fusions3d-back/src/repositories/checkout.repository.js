@@ -38,6 +38,23 @@ class CheckoutRepository {
     return Order.findOne({ _id: orderId, userId }).lean();
   }
 
+  async findOrderById(orderId) {
+    return Order.findById(orderId).lean();
+  }
+
+  async countOrdersForAdmin(filter) {
+    return Order.countDocuments(filter);
+  }
+
+  async findOrdersForAdmin(filter, { skip, limit }) {
+    return Order.find(filter)
+      .sort({ createdAt: -1, _id: -1 })
+      .skip(skip)
+      .limit(limit)
+      .select('code amount status createdAt')
+      .lean();
+  }
+
   async findOrderItems(orderId) {
     return OrderItem.find({ orderId })
       .populate({

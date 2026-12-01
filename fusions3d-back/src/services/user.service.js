@@ -8,8 +8,8 @@ const { ADMIN_ROLE_NAME } = require('../utils/role.util');
 const DEFAULT_ROLE_NAME = 'USER';
 
 class UserService {
-  async getAll() {
-    return repository.findAll();
+  async getAll(search) {
+    return repository.findAll(search);
   }
 
   async getSoftDeleted() {

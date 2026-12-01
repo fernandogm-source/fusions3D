@@ -19,6 +19,15 @@ class VariantReviewController {
     }
   }
 
+  async adminPrintsPage(req, res, next) {
+    try {
+      const data = await service.adminPrintsPage(req.query);
+      res.status(200).json({ success: true, data });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async adminList(req, res, next) {
     try {
       const data = await service.adminList(req.query);

@@ -18,6 +18,7 @@ const userRoutes = require('./routes/user.routes');
 const reviewRoutes = require('./routes/review.routes');
 const cartRoutes = require('./routes/cart.routes');
 const checkoutRoutes = require('./routes/checkout.routes');
+const orderRoutes = require('./routes/order.routes');
 const { _auth } = require('./middlewares/auth.middleware');
 const { _admin } = require('./middlewares/admin.middleware');
 const { validateJwtConfig } = require('./utils/jwt.util');
@@ -66,6 +67,7 @@ app.use('/api/materials', materialRoutes);
 app.use('/api/print-variants', printVariantRoutes);
 app.use('/api/roles', roleRoutes);
 app.use('/api/users', userRoutes);
+app.use('/api/orders', orderRoutes);
 app.use('/api/reviews', reviewRoutes);
 
 app.use(notFoundHandler);

@@ -1,10 +1,28 @@
 const User = require('../models/user.model');
 const Role = require('../models/role.model');
+const Profile = require('../models/profile.model');
 const { ADMIN_ROLE_NAME } = require('../utils/role.util');
 
+const SEARCH_LIMIT = 50;
+const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 class UserRepository {
-  async findAll() {
-    return User.find({ deletedAt: null }).select('-password -passwordHash').sort({ email: 1 }).lean();
+  async findAll(search) {
+    if (!search) {
+      return User.find({ deletedAt: null }).select('-password -passwordHash').sort({ email: 1 }).lean();
+    }
+
+    const pattern = new RegExp(escapeRegex(search), 'i');
+    const userIdsByName = await Profile.find({ name: pattern }).distinct('userId');
+
+    return User.find({
+      deletedAt: null,
+      $or: [{ email: pattern }, { username: pattern }, { _id: { $in: userIdsByName } }]
+    })
+      .select('-password -passwordHash')
+      .sort({ email: 1 })
+      .limit(SEARCH_LIMIT)
+      .lean();
   }
 
   async findSoftDeleted() {

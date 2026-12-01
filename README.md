@@ -154,6 +154,7 @@ Todos los recursos están bajo `/api`; la tabla completa está en el [README del
 | Mis likes | `/api/profiles/likes` |
 | Carrito | `/api/cart` |
 | Checkout y pedidos | `/api/checkout` |
+| Pedidos de cualquier usuario (ADMIN) | `/api/orders` (`?userId=`, `code`, `from`, `to`, `page`, `limit`) y `/api/orders/:id` |
 | Valoraciones y comentarios de una impresión | `/api/shop/prints/:slug/reviews` |
 | Resumen de valoraciones con IA | `/api/shop/prints/:slug/reviews/ai-summary` |
 | Comentarios del panel (ADMIN) | `/api/reviews` |

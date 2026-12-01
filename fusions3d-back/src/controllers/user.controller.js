@@ -1,9 +1,9 @@
 const service = require('../services/user.service');
 
 class UserController {
-  async getAll(_req, res, next) {
+  async getAll(req, res, next) {
     try {
-      const data = await service.getAll();
+      const data = await service.getAll(req.query.search);
       res.status(200).json({ success: true, data });
     } catch (error) {
       next(error);

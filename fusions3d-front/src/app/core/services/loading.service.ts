@@ -1,4 +1,8 @@
+import { HttpContextToken } from '@angular/common/http';
 import { computed, Injectable, signal } from '@angular/core';
+
+/** Marca una petición para que no active el loader global (p. ej. búsquedas mientras se escribe). */
+export const SKIP_GLOBAL_LOADER = new HttpContextToken<boolean>(() => false);
 
 /**
  * Indicador global de carga basado en Signals.

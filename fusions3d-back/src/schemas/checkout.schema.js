@@ -10,4 +10,16 @@ const ordersListQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(10)
 });
 
-module.exports = { orderIdParamSchema, ordersListQuerySchema };
+const adminOrdersQuerySchema = z.object({
+  userId: objectId('userId'),
+  code: z.string().trim().max(50).optional(),
+  from: z.coerce.date().optional(),
+  to: z.coerce.date().optional(),
+  page: z.coerce.number().int().min(1).max(1000).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(10)
+}).refine((query) => !query.from || !query.to || query.from < query.to, {
+  message: 'La fecha "from" debe ser anterior a "to"',
+  path: ['from']
+});
+
+module.exports = { orderIdParamSchema, ordersListQuerySchema, adminOrdersQuerySchema };

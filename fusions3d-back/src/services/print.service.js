@@ -3,6 +3,7 @@ const Category = require('../models/category.model');
 const { AppError } = require('../utils/app.error');
 const { generateSlug } = require('../utils/slug.util');
 const { attachDependencyIssues } = require('../utils/dependency-issues.util');
+const { escapeRegex } = require('../utils/search.util');
 const dependencyRestriction = require('./dependency-restriction.service');
 const identifiers = require('./variant-identifiers.service');
 
@@ -20,6 +21,21 @@ class PrintService {
 
   async getSoftDeleted() {
     return attachDependencyIssues(await repository.findSoftDeleted(), DEPENDENCIES);
+  }
+
+  async getPage({ search, view, page, limit }) {
+    const filter = { deletedAt: view === 'trash' ? { $ne: null } : null };
+
+    if (search) {
+      filter.name = { $regex: escapeRegex(search), $options: 'i' };
+    }
+
+    const [items, total] = await Promise.all([
+      repository.findPage(filter, { skip: (page - 1) * limit, limit }),
+      repository.countPage(filter)
+    ]);
+
+    return { items: attachDependencyIssues(items, DEPENDENCIES), total, page, limit };
   }
 
   async getById(id) {

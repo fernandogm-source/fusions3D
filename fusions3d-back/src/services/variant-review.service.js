@@ -28,6 +28,28 @@ class VariantReviewService {
     }));
   }
 
+  async adminPrintsPage({ search, sort, page, limit }) {
+    const { items, total } = await repository.findPrintSummariesPage({
+      search,
+      sort,
+      skip: (page - 1) * limit,
+      limit
+    });
+
+    return {
+      items: items.map((print) => ({
+        _id: print._id,
+        name: print.name,
+        slug: print.slug,
+        reviewCount: print.reviewCount,
+        ratingAverage: print.ratingAverage
+      })),
+      total,
+      page,
+      limit
+    };
+  }
+
   async adminList({ stars, page, limit, printId }) {
     const variantIds = printId ? await repository.findVariantIdsByPrintId(printId) : null;
     const { items, total } = variantIds && variantIds.length === 0

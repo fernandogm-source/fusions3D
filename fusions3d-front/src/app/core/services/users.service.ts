@@ -8,7 +8,11 @@ export class UsersService {
   private readonly api = inject(ApiService);
   private readonly resource = '/users';
 
-  getAll(): Observable<User[]> { return this.api.get<User[]>(this.resource); }
+  /** Con `search` (aunque sea vacío) es la búsqueda del panel de pedidos y no muestra el loader global. */
+  getAll(search?: string): Observable<User[]> {
+    const silent = search !== undefined;
+    return this.api.get<User[]>(this.resource, search ? { search } : undefined, { silent });
+  }
   getActive(): Observable<User[]> { return this.api.get<User[]>(`${this.resource}/active`); }
   getInactive(): Observable<User[]> { return this.api.get<User[]>(`${this.resource}/inactive`); }
   getSoftDeleted(): Observable<User[]> { return this.api.get<User[]>(`${this.resource}/soft-deleted`); }

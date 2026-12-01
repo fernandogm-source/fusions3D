@@ -1,10 +1,10 @@
 <section class="page-enter flex flex-col gap-8">
   <app-page-header
     eyebrow="Administración"
-    [title]="store.trashView() ? 'Papelera de variantes' : 'Variantes de impresión'"
+    [title]="trashView() ? 'Papelera de variantes' : 'Variantes de impresión'"
     description="Gestiona SKU, material, color y costes de fabricación."
   >
-    @if (store.trashView()) {
+    @if (trashView()) {
       <button (click)="showTrash(false)" class="btn btn-secondary">Volver a variantes</button>
     } @else {
       <button (click)="showTrash(true)" class="btn btn-secondary">Papelera</button>
@@ -12,20 +12,41 @@
     }
   </app-page-header>
 
-  @if (store.loading()) {
+  <div class="flex max-w-md items-center gap-3">
+    <label for="variants-search" class="sr-only">Buscar variante por nombre de impresión</label>
+    <input
+      id="variants-search"
+      type="search"
+      class="input"
+      placeholder="Buscar por nombre de impresión…"
+      [value]="search()"
+      (input)="onSearch($any($event.target).value)"
+    />
+  </div>
+
+  @if (!loaded() && !error()) {
     <div class="card p-10 text-center text-ink-muted">Cargando variantes…</div>
-  } @else if (store.error()) {
-    <app-error-state title="No se pudieron cargar las variantes" [message]="store.error()!" (retry)="retry()" />
-  } @else if (!store.items().length) {
+  }
+
+  @if (error() && !variants().length) {
+    <app-error-state title="No se pudieron cargar las variantes" [message]="error()!" (retry)="retry()" />
+  }
+
+  @if (loaded() && !variants().length && !error()) {
     <app-empty-state
-      [title]="store.trashView() ? 'La papelera está vacía' : 'Todavía no hay variantes'"
-      [message]="store.trashView() ? 'Las variantes eliminadas aparecerán aquí.' : 'Crea una variante y relaciónala con una impresión y un material.'"
+      [title]="search() ? 'Sin resultados' : trashView() ? 'La papelera está vacía' : 'Todavía no hay variantes'"
+      [message]="search()
+        ? 'Ninguna variante coincide con la búsqueda.'
+        : trashView() ? 'Las variantes eliminadas aparecerán aquí.' : 'Crea una variante y relaciónala con una impresión y un material.'"
     >
-      @if (!store.trashView()) {
+      @if (!trashView() && !search()) {
         <button (click)="create()" class="btn btn-primary">Crear variante</button>
       }
     </app-empty-state>
-  } @else {
-    <app-print-variant-table [variants]="store.items()" [trashView]="store.trashView()" (remove)="remove($event)" (toggleActive)="toggle($event)" (restore)="restore($event)" />
+  }
+
+  @if (variants().length) {
+    <app-print-variant-table [variants]="variants()" [trashView]="trashView()" (remove)="remove($event)" (toggleActive)="toggle($event)" (restore)="restore($event)" />
+    <app-pagination [page]="page()" [totalPages]="totalPages()" (pageChange)="onPage($event)" />
   }
 </section>

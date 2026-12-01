@@ -1,8 +1,9 @@
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { map, Observable, timeout } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { ApiResponse, InvalidApiResponseError } from '../models/api-response.model';
+import { SKIP_GLOBAL_LOADER } from './loading.service';
 
 /**
  * Servicio centralizado de acceso a la API REST.
@@ -22,9 +23,14 @@ export class ApiService {
   private readonly baseUrl = environment.apiUrl;
   private readonly timeoutMs = environment.apiTimeout;
 
-  get<T>(endpoint: string, params?: Record<string, string | number | boolean>): Observable<T> {
+  get<T>(
+    endpoint: string,
+    params?: Record<string, string | number | boolean>,
+    options?: { silent?: boolean },
+  ): Observable<T> {
+    const context = new HttpContext().set(SKIP_GLOBAL_LOADER, options?.silent ?? false);
     return this.http
-      .get<ApiResponse<T>>(this.buildUrl(endpoint), { params: this.buildParams(params) })
+      .get<ApiResponse<T>>(this.buildUrl(endpoint), { params: this.buildParams(params), context })
       .pipe(timeout(this.timeoutMs), map((res) => this.unwrap(res)));
   }
 

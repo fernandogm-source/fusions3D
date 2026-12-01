@@ -5,13 +5,44 @@
     description="Elige una impresión para ver los comentarios de todas sus variantes."
   />
 
-  @if (loading()) {
+  <div class="flex flex-wrap items-center gap-3">
+    <div class="max-w-md flex-1">
+      <label for="reviews-search" class="sr-only">Buscar impresión por nombre</label>
+      <input
+        id="reviews-search"
+        type="search"
+        class="input"
+        placeholder="Buscar impresión por nombre…"
+        [value]="search()"
+        (input)="onSearch($any($event.target).value)"
+      />
+    </div>
+    <label for="reviews-sort" class="text-sm text-ink-muted">Ordenar por</label>
+    <select id="reviews-sort" class="input w-auto" [value]="sort()" (change)="onSort($any($event.target).value)">
+      <option value="name">Nombre</option>
+      <option value="rating_desc">Media (mayor a menor)</option>
+      <option value="rating_asc">Media (menor a mayor)</option>
+      <option value="reviews_desc">Nº de comentarios (mayor a menor)</option>
+      <option value="reviews_asc">Nº de comentarios (menor a mayor)</option>
+    </select>
+  </div>
+
+  @if (!loaded() && !error()) {
     <div class="card p-10 text-center text-ink-muted">Cargando impresiones…</div>
-  } @else if (error(); as message) {
-    <app-error-state title="No se pudieron cargar las impresiones" [message]="message" (retry)="load()" />
-  } @else if (!prints().length) {
-    <app-empty-state title="No hay comentarios" message="Cuando los clientes valoren impresiones, aparecerán aquí." />
-  } @else {
+  }
+
+  @if (error() && !prints().length) {
+    <app-error-state title="No se pudieron cargar las impresiones" [message]="error()!" (retry)="retry()" />
+  }
+
+  @if (loaded() && !prints().length && !error()) {
+    <app-empty-state
+      [title]="search() ? 'Sin resultados' : 'No hay comentarios'"
+      [message]="search() ? 'Ninguna impresión con comentarios coincide con la búsqueda.' : 'Cuando los clientes valoren impresiones, aparecerán aquí.'"
+    />
+  }
+
+  @if (prints().length) {
     <div class="card overflow-x-auto p-0">
       <table class="w-full min-w-[520px] border-collapse text-left text-sm">
         <thead>
@@ -38,5 +69,6 @@
         </tbody>
       </table>
     </div>
+    <app-pagination [page]="page()" [totalPages]="totalPages()" (pageChange)="onPage($event)" />
   }
 </section>

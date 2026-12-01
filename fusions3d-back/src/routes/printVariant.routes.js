@@ -3,6 +3,7 @@ const controller = require('../controllers/printVariant.controller');
 const { validate } = require('../middlewares/validation.middleware');
 const { createPrintVariantSchema, updatePrintVariantSchema } = require('../schemas/printVariant.schema');
 const { idParamSchema, printIdParamSchema } = require('../schemas/common.schema');
+const { catalogPageQuerySchema } = require('../schemas/catalog-page.schema');
 
 const router = express.Router();
 
@@ -10,6 +11,7 @@ router.get('/', controller.getAll);
 router.get('/soft-deleted', controller.getSoftDeleted);
 router.get('/active', controller.getActive);
 router.get('/inactive', controller.getInactive);
+router.get('/page', validate(catalogPageQuerySchema, 'query'), controller.getPage);
 router.get('/sku/:sku', controller.getBySku);
 router.get('/print/:printId', validate(printIdParamSchema, 'params'), controller.getByPrintId);
 router.post('/', validate(createPrintVariantSchema), controller.create);

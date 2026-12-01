@@ -21,6 +21,14 @@ class PrintRepository {
     return Print.find({ deletedAt: { $ne: null } }).sort({ name: 1 }).populate(POPULATE).lean();
   }
 
+  async countPage(filter) {
+    return Print.countDocuments(filter);
+  }
+
+  async findPage(filter, { skip, limit }) {
+    return Print.find(filter).sort({ name: 1, _id: 1 }).skip(skip).limit(limit).populate(POPULATE).lean();
+  }
+
   async findById(id) {
     return Print.findOne({ _id: id, deletedAt: null }).populate(POPULATE).lean();
   }
