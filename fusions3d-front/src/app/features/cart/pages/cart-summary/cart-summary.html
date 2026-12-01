@@ -40,7 +40,12 @@
           <span class="text-ink-muted">Total</span>
           <span class="font-display text-2xl font-semibold text-brand-light">{{ price(store.totalPrice()) }}</span>
         </div>
-        <button type="button" class="btn btn-primary" disabled>Checkout (próximamente)</button>
+        @if (checkoutError()) {
+          <p role="alert" class="rounded-lg border border-danger/25 bg-danger/10 px-4 py-3 text-sm text-danger">{{ checkoutError() }}</p>
+        }
+        <button type="button" class="btn btn-primary" [disabled]="submitting()" (click)="checkout()">
+          {{ submitting() ? 'Procesando…' : 'Finalizar compra' }}
+        </button>
       </aside>
     </div>
   }

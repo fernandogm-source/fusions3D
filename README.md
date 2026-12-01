@@ -19,6 +19,9 @@ Aplicación full-stack para gestionar un catálogo de piezas impresas en 3D. El 
 - Login, consulta de la sesión, logout y perfil propio. La misma pantalla de login sirve a admins y clientes; tras entrar, los admins van al panel y los clientes a la tienda, salvo que haya una página de origen.
 - Likes en variantes: cualquier usuario con sesión puede marcar o desmarcar "me gusta" en una variante desde la tienda. Cada usuario puede dar un solo like por variante, y el contador `likesCount` se actualiza al dar o quitar el like. El catálogo muestra el total de likes de cada impresión y cada usuario tiene su página "Mis likes" (`/perfil/likes`) con las variantes que ha marcado.
 - Valoraciones y comentarios: en el detalle de cada impresión, los clientes con sesión valoran una variante con 1 a 5 estrellas y escriben un comentario (uno por variante). Pueden editar o borrar el suyo. La tienda muestra la media y el número de valoraciones de cada variante, el reparto de estrellas con filtros y la lista de comentarios. Cada alta, edición o borrado recalcula la media de la variante.
+- Carrito por usuario (`/carrito`): añadir variantes, cambiar cantidades y eliminar líneas. Los precios y el total se calculan siempre en el backend con el precio actual de cada variante. Las mutaciones son idempotentes y tienen control de versión para no pisar cambios hechos en otra pestaña.
+- Checkout (`/carrito/resumen`): "Finalizar compra" crea un pedido con un código único (`F3D-XXXXXXXX`), lo marca como pagado, emite su ticket y vacía el carrito. La pasarela de pago todavía no está integrada: el pago se registra como completado de forma automática.
+- Mis facturas (`/perfil/facturas`): lista de pedidos del usuario con su código y total. Cada pedido tiene su detalle (`/perfil/facturas/:id`) con la portada, el nombre y el color de cada variante, el importe, el estado del pago y del ticket.
 - Resumen con IA: la tienda muestra un resumen en lenguaje natural de la opinión de los clientes sobre una impresión, generado por el servicio de IA y guardado en caché hasta que cambien sus comentarios.
 - Panel de comentarios (`/admin/reviews`, solo ADMIN): lista las impresiones con comentarios, permite filtrar, borrar comentarios y consultar el análisis de sentimiento de cada impresión (porcentajes de positivos, neutros y negativos y un resumen generado con IA).
 - Alta y edición de los recursos; las impresiones también tienen vista de detalle.
@@ -149,6 +152,8 @@ Todos los recursos están bajo `/api`; la tabla completa está en el [README del
 | Tienda pública | `/api/shop` |
 | Likes de variantes | `/api/shop/variants/:variantSlug/likes` |
 | Mis likes | `/api/profiles/likes` |
+| Carrito | `/api/cart` |
+| Checkout y pedidos | `/api/checkout` |
 | Valoraciones y comentarios de una impresión | `/api/shop/prints/:slug/reviews` |
 | Resumen de valoraciones con IA | `/api/shop/prints/:slug/reviews/ai-summary` |
 | Comentarios del panel (ADMIN) | `/api/reviews` |
@@ -174,6 +179,8 @@ El archivo `fusions3d-front/src/environments/environment.ts` todavía apunta a `
 ## Limitaciones conocidas
 
 - No hay subida de archivos ni endpoints independientes para imágenes; las URLs de imágenes de impresiones se gestionan al crear o actualizar la impresión.
+- El checkout no integra pasarela de pago: todo pedido nace pagado y su ticket emitido. No hay cancelaciones, reembolsos, envíos ni envío de facturas por correo, y las facturas no se generan como PDF.
+- Al hacer checkout se vacía todo el carrito, también las líneas de variantes que ya no son visibles en la tienda. Esas líneas no se cobran, pero se pierden.
 - El backend tiene tests unitarios e integración con `npm test`, pero la cobertura es parcial (sobre todo shop, búsqueda, slugs y query builder).
 - La topbar antigua del panel (`layouts/main-layout/topbar`) ya no se usa y está pendiente de eliminar. En móvil el panel no tiene botón de menú, así que el sidebar solo se ve en escritorio.
 - Los comentarios no tienen moderación automática: se publican al instante. Solo su autor o un ADMIN pueden borrarlos.

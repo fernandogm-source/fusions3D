@@ -1,0 +1,60 @@
+const Order = require('../models/order.model');
+const OrderItem = require('../models/order-item.model');
+const Payment = require('../models/payment.model');
+const Ticket = require('../models/ticket.model');
+
+class CheckoutRepository {
+  async createOrder(data, session) {
+    const [order] = await Order.create([data], { session });
+    return order.toObject();
+  }
+
+  async createOrderItems(items, session) {
+    await OrderItem.insertMany(items, { session });
+  }
+
+  async createPayment(data, session) {
+    await Payment.create([data], { session });
+  }
+
+  async createTicket(data, session) {
+    await Ticket.create([data], { session });
+  }
+
+  async countOrdersByUser(userId) {
+    return Order.countDocuments({ userId });
+  }
+
+  async findOrdersByUser(userId, { skip, limit }) {
+    return Order.find({ userId })
+      .sort({ createdAt: -1, _id: -1 })
+      .skip(skip)
+      .limit(limit)
+      .select('code amount status createdAt')
+      .lean();
+  }
+
+  async findOrderByIdForUser(orderId, userId) {
+    return Order.findOne({ _id: orderId, userId }).lean();
+  }
+
+  async findOrderItems(orderId) {
+    return OrderItem.find({ orderId })
+      .populate({
+        path: 'variantId',
+        select: 'color printId',
+        populate: { path: 'printId', select: 'name' }
+      })
+      .lean();
+  }
+
+  async findPaymentByOrder(orderId) {
+    return Payment.findOne({ orderId }).lean();
+  }
+
+  async findTicketByOrder(orderId) {
+    return Ticket.findOne({ orderId }).lean();
+  }
+}
+
+module.exports = new CheckoutRepository();

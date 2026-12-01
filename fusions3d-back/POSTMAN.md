@@ -366,6 +366,62 @@ DELETE {{baseUrl}}/api/reviews/<REVIEW_ID>
 
 El análisis de sentimiento y el resumen con IA necesitan `AI_SERVICE_URL` y `AI_SERVICE_KEY` configuradas y el servicio `fusions3d-ai` en marcha. Si no lo están, responden `503`.
 
+## Carrito
+
+Requiere sesión de cualquier usuario activo. Las mutaciones necesitan la cabecera `Idempotency-Key` con un UUID distinto en cada acción (en Postman, `{{$guid}}`). `If-Match` es opcional y lleva la `version` del carrito que se está viendo.
+
+```http
+GET {{baseUrl}}/api/cart
+```
+
+```http
+POST {{baseUrl}}/api/cart/items
+Content-Type: application/json
+Idempotency-Key: {{$guid}}
+```
+
+```json
+{ "variantId": "<VARIANT_ID>" }
+```
+
+```http
+PATCH {{baseUrl}}/api/cart/items/<VARIANT_ID>
+Content-Type: application/json
+Idempotency-Key: {{$guid}}
+```
+
+```json
+{ "action": "increment" }
+```
+
+```http
+DELETE {{baseUrl}}/api/cart/items/<VARIANT_ID>
+Idempotency-Key: {{$guid}}
+```
+
+```http
+DELETE {{baseUrl}}/api/cart
+Idempotency-Key: {{$guid}}
+```
+
+## Checkout y facturas
+
+El checkout crea el pedido directamente como pagado y vacía el carrito. Requiere `Idempotency-Key`.
+
+```http
+POST {{baseUrl}}/api/checkout
+Idempotency-Key: {{$guid}}
+```
+
+Respuesta esperada (`201`): `data.order` con `code` (`F3D-XXXXXXXX`), `amount`, `status: "paid"` y `id`. Si el carrito no tiene líneas visibles responde `400 CART_EMPTY`.
+
+```http
+GET {{baseUrl}}/api/checkout/orders?page=1&limit=10
+GET {{baseUrl}}/api/checkout/orders/<ORDER_ID>
+```
+
+El detalle devuelve `order`, `items` (con `printName`, `color`, `cover`, `price`, `quantity` y `totalPrice`), `payment` y `ticket`. Un pedido de otro usuario responde `404 ORDER_NOT_FOUND`.
+
 ## Respuestas y errores
 
 Éxito:

@@ -11,4 +11,14 @@ export const PROFILE_ROUTES: Routes = [
     loadComponent: () => import('./pages/profile-likes/profile-likes').then((m) => m.ProfileLikesPage),
     title: 'Mis likes | Fusions3D',
   },
+  {
+    path: 'facturas',
+    loadComponent: () => import('./pages/profile-invoices/profile-invoices').then((m) => m.ProfileInvoicesPage),
+    title: 'Mis facturas | Fusions3D',
+  },
+  {
+    path: 'facturas/:id',
+    loadComponent: () => import('./pages/profile-invoice-detail/profile-invoice-detail').then((m) => m.ProfileInvoiceDetailPage),
+    title: 'Factura | Fusions3D',
+  },
 ];

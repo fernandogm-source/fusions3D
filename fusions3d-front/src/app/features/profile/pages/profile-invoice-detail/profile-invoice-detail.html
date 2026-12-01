@@ -1,0 +1,58 @@
+<section class="page-enter flex flex-col gap-8">
+  <app-page-header
+    eyebrow="Cuenta"
+    [title]="invoice()?.order?.code ?? 'Factura'"
+    description="Resumen de tu pedido."
+  />
+
+  <a routerLink="/perfil/facturas" class="w-fit text-sm text-ink-muted hover:text-ink">← Volver a mis facturas</a>
+
+  @if (loading() && !invoice()) {
+    <div class="card p-10 text-center text-ink-muted" aria-busy="true">Cargando la factura…</div>
+  } @else if (error() && !invoice()) {
+    <app-error-state title="No se ha podido cargar la factura" [message]="error()!" (retry)="retry()" />
+  } @else if (invoice(); as data) {
+    <div class="grid gap-8 lg:grid-cols-[1fr_20rem] lg:items-start">
+      <ul class="card divide-y divide-line">
+        @for (item of data.items; track item.variantId) {
+          <li class="flex items-center justify-between gap-4 p-4">
+            <div class="flex min-w-0 items-center gap-4">
+              <div class="h-16 w-20 shrink-0 overflow-hidden rounded-lg bg-elevated">
+                <img [src]="imageOf(item)" [alt]="item.cover?.altText || item.printName || ''" loading="lazy" class="h-full w-full object-cover" />
+              </div>
+              <div class="min-w-0">
+                <p class="truncate font-medium text-ink">{{ item.printName ?? 'Impresión' }}</p>
+                <p class="text-sm text-ink-muted">{{ item.color }}</p>
+              </div>
+            </div>
+            <div class="shrink-0 text-right">
+              <p class="font-semibold text-ink">{{ price(item.totalPrice) }}</p>
+              <p class="text-sm text-ink-muted">{{ item.quantity }} × {{ price(item.price) }}</p>
+            </div>
+          </li>
+        }
+      </ul>
+
+      <aside class="card flex flex-col gap-4 p-6 lg:sticky lg:top-24" aria-label="Datos de la factura">
+        <dl class="grid gap-3 text-sm">
+          <div class="flex justify-between gap-4">
+            <dt class="text-ink-muted">Fecha</dt>
+            <dd class="text-ink">{{ data.order.createdAt | date: 'dd/MM/yyyy HH:mm' }}</dd>
+          </div>
+          <div class="flex justify-between gap-4">
+            <dt class="text-ink-muted">Pago</dt>
+            <dd class="badge badge-brand">{{ data.order.status === 'paid' ? 'Pagado' : 'Pendiente' }}</dd>
+          </div>
+          <div class="flex justify-between gap-4">
+            <dt class="text-ink-muted">Factura</dt>
+            <dd class="text-ink">{{ data.ticket?.status === 'issued' ? 'Emitida' : 'Pendiente' }}</dd>
+          </div>
+        </dl>
+        <div class="flex items-center justify-between border-t border-line pt-4">
+          <span class="text-ink-muted">Total</span>
+          <span class="font-display text-2xl font-semibold text-brand-light">{{ price(data.order.amount) }}</span>
+        </div>
+      </aside>
+    </div>
+  }
+</section>

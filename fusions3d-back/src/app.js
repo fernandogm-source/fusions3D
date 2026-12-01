@@ -17,6 +17,7 @@ const roleRoutes = require('./routes/role.routes');
 const userRoutes = require('./routes/user.routes');
 const reviewRoutes = require('./routes/review.routes');
 const cartRoutes = require('./routes/cart.routes');
+const checkoutRoutes = require('./routes/checkout.routes');
 const { _auth } = require('./middlewares/auth.middleware');
 const { _admin } = require('./middlewares/admin.middleware');
 const { validateJwtConfig } = require('./utils/jwt.util');
@@ -56,6 +57,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/profiles', profileRoutes);
 app.use('/api/shop', shopRoutes);
 app.use('/api/cart', cartRoutes);
+app.use('/api/checkout', checkoutRoutes);
 app.use('/api', _auth, _admin);
 
 app.use('/api/prints', printRoutes);

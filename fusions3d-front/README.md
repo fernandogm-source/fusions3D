@@ -51,6 +51,15 @@ Las rutas `/auth/login`, `/auth/register`, `/auth/refresh` y `/auth/logout` no e
 
 Los likes de variantes necesitan sesión: si el visitante pulsa "me gusta" en la tienda, se le lleva al login conservando la página actual. `VariantLikesService` consulta el estado (`likes/me`), da y quita el like, y devuelve `{ liked, likesCount }`. El componente `shop/components/variant-like/` muestra el botón y el contador en el detalle de impresión (`/shop/:slug`). La página `/perfil/likes` (`features/profile/pages/profile-likes/`) lista las variantes marcadas, paginadas, con `ProfileLikesStore`.
 
+El carrito y el checkout (`features/cart/`) necesitan sesión:
+
+- `CartStore` (`core/store/cart.store.ts`) guarda la última respuesta del backend; no calcula precios ni totales. Cada acción genera una `Idempotency-Key` que se reutiliza en sus reintentos, envía el `version` conocido como `If-Match` y se ejecuta en serie para que las respuestas lleguen en orden. Ante fallos de red, timeout o 5xx reintenta hasta 3 veces; ante un 4xx no reintenta. Tras un fallo vuelve a pedir el carrito real.
+- Si el visitante intenta añadir algo sin sesión, se le ofrece iniciarla y se le devuelve a la página de origen.
+- `CartService` encapsula las llamadas a `/cart`.
+- En `/carrito/resumen`, "Finalizar compra" llama a `CheckoutService.checkout()` con una `Idempotency-Key` que se genera en el primer intento y se reutiliza en los reintentos hasta que el checkout termina con éxito. Así, un reintento tras un fallo de red no puede crear un segundo pedido. Al terminar, recarga el carrito y navega a `/perfil/facturas/:id`. Mientras la petición está en curso, el botón se deshabilita. Si falla, muestra el error dentro de la página.
+- `CheckoutService` (`core/services/checkout.service.ts`) llama a `/checkout`, `/checkout/orders` y `/checkout/orders/:id`.
+- Las facturas las muestran `features/profile/pages/profile-invoices/` (listado paginado con `?page=`) y `features/profile/pages/profile-invoice-detail/` (detalle del pedido). Las imágenes de las líneas usan la portada de la impresión y, si no tiene, un placeholder.
+
 Las valoraciones de la tienda se muestran en el detalle de impresión (`/shop/:slug`):
 
 - Cada variante muestra su media de estrellas y el número de valoraciones (`app-star-rating`). Si no tiene ninguna, aparece "Sin valoraciones".
@@ -78,7 +87,8 @@ src/app/
 ├── features/
 │   ├── auth/          # Login (/login) y registro de clientes (/register)
 │   ├── shop/          # Tienda pública: inicio, catálogo, detalle y valoraciones
-│   ├── profile/       # Perfil del usuario
+│   ├── cart/          # Carrito y resumen del pedido (checkout)
+│   ├── profile/       # Perfil, Mis likes y Mis facturas
 │   ├── dashboard/     # Inicio del panel (/inicio)
 │   ├── impresions/    # Impresiones (nombre histórico de la carpeta)
 │   ├── categories/
@@ -137,6 +147,10 @@ En el panel, la cabecera sustituye a la antigua topbar. En móvil no hay botón 
 |---|---|---|
 | Perfil | `/perfil` | Dentro del layout de tienda, con la cabecera compartida |
 | Mis likes | `/perfil/likes` | Variantes marcadas con me gusta, paginadas |
+| Mis facturas | `/perfil/facturas` | Pedidos del usuario con su código y total, paginados |
+| Detalle de factura | `/perfil/facturas/:id` | Líneas con portada, nombre y color, total, pago y ticket |
+| Carrito | `/carrito` | Líneas con portada, cantidades y total. Requiere sesión |
+| Resumen del pedido | `/carrito/resumen` | Revisión del carrito y botón "Finalizar compra". Requiere sesión |
 
 ### Panel de administración (solo ADMIN)
 
@@ -176,6 +190,8 @@ Base URL: `${environment.apiUrl}`. Recursos:
 | Tienda pública | `/shop` |
 | Likes de variantes | `/shop/variants/:slug/likes` (`VariantLikesService`) |
 | Mis likes | `/profiles/likes` (`ProfileLikesService`) |
+| Carrito | `/cart` (`CartService`, `CartStore`) |
+| Checkout y facturas | `/checkout`, `/checkout/orders`, `/checkout/orders/:id` (`CheckoutService`) |
 | Valoraciones de la tienda | `/shop/prints/:slug/reviews`, `/reviews/summary`, `/reviews/ai-summary`, `/reviews/me` (`PrintReviewsService`) |
 | Comentarios (panel) | `/reviews`, `/reviews/prints`, `/reviews/prints/:printId/sentiment` (`AdminReviewsService`) |
 | Impresiones | `/prints` |

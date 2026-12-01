@@ -1,0 +1,41 @@
+<section class="page-enter flex flex-col gap-8">
+  <app-page-header
+    eyebrow="Cuenta"
+    title="Mis facturas"
+    description="Pedidos que has realizado en la tienda."
+  />
+
+  <nav aria-label="Secciones del perfil" class="flex gap-2 border-b border-line">
+    <a routerLink="/perfil" [routerLinkActiveOptions]="{ exact: true }" routerLinkActive="nav-link-active" class="nav-link px-3 text-sm">Mi perfil</a>
+    <a routerLink="/perfil/likes" routerLinkActive="nav-link-active" class="nav-link px-3 text-sm">Mis likes</a>
+    <a routerLink="/perfil/facturas" routerLinkActive="nav-link-active" class="nav-link px-3 text-sm">Mis facturas</a>
+  </nav>
+
+  @if (loading() && !orders().length) {
+    <div class="card p-10 text-center text-ink-muted" aria-busy="true">Cargando tus facturas…</div>
+  } @else if (error() && !orders().length) {
+    <app-error-state title="No se han podido cargar tus facturas" [message]="error()!" (retry)="retry()" />
+  } @else if (!orders().length) {
+    <app-empty-state title="Todavía no tienes facturas" message="Cuando finalices una compra, aparecerá aquí.">
+      <a routerLink="/shop" class="btn btn-primary">Ir al catálogo</a>
+    </app-empty-state>
+  } @else {
+    <p class="text-sm text-ink-muted" aria-live="polite">{{ total() === 1 ? '1 pedido' : total() + ' pedidos' }}</p>
+
+    <ul class="card divide-y divide-line" [attr.aria-busy]="loading()">
+      @for (order of orders(); track order.id) {
+        <li>
+          <a [routerLink]="['/perfil/facturas', order.id]" class="flex items-center justify-between gap-4 p-4 hover:bg-elevated">
+            <div class="min-w-0">
+              <p class="truncate font-mono font-medium text-ink">{{ order.code }}</p>
+              <p class="text-sm text-ink-muted">{{ order.createdAt | date: 'dd/MM/yyyy HH:mm' }}</p>
+            </div>
+            <p class="shrink-0 font-semibold text-ink">{{ price(order.amount) }}</p>
+          </a>
+        </li>
+      }
+    </ul>
+
+    <app-pagination [page]="page()" [totalPages]="totalPages()" (pageChange)="onPage($event)" />
+  }
+</section>

@@ -1,0 +1,38 @@
+export type OrderStatus = 'pending' | 'paid';
+
+/** Pedido tal y como lo devuelve `/api/checkout`. */
+export interface CheckoutOrder {
+  id: string;
+  code: string;
+  amount: number;
+  status: OrderStatus;
+  createdAt: string;
+}
+
+export interface CheckoutOrdersResponse {
+  orders: CheckoutOrder[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export interface CheckoutOrderItem {
+  variantId: string;
+  printName: string | null;
+  color: string | null;
+  cover: { imageUrl: string; altText: string | null } | null;
+  price: number;
+  quantity: number;
+  totalPrice: number;
+}
+
+export interface CheckoutOrderDetail {
+  order: CheckoutOrder;
+  items: CheckoutOrderItem[];
+  payment: { id: string; amount: number; status: 'pending' | 'paid' } | null;
+  ticket: { id: string; amount: number; status: 'pending' | 'issued' } | null;
+}
+
+export interface CheckoutResult {
+  order: CheckoutOrder;
+}

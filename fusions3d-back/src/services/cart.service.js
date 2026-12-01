@@ -89,7 +89,7 @@ class CartService {
       if (expectedVersion !== undefined && expectedVersion !== currentVersion) {
         await operation(session);
         throw new AppError(
-          'El carrito se ha modificado en otro lugar. Se ha actualizado con la información real; revísala y vuelve a intentarlo.',
+          'El carrito se ha modificado en otro lugar. Recarga el carrito, revísalo y vuelve a intentarlo.',
           409,
           'CART_OUTDATED'
         );

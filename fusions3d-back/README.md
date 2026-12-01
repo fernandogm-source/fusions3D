@@ -23,7 +23,7 @@ src/
 ├── config/       # Conexión a MongoDB
 ├── controllers/  # Controladores HTTP por recurso
 ├── middlewares/  # Validación, autenticación, autorización y errores
-├── models/       # Category, Image, Material, Print, PrintVariant, VariantLike, VariantReview, PrintSentiment, PrintReviewSummary, User, Profile, RevokedToken, RefreshToken
+├── models/       # Category, Image, Material, Print, PrintVariant, VariantLike, VariantReview, PrintSentiment, PrintReviewSummary, Cart, CartItem, Order, OrderItem, Payment, Ticket, User, Profile, RevokedToken, RefreshToken, IdempotencyKey
 ├── repositories/ # Consultas Mongoose
 ├── routes/       # Rutas Express por recurso
 ├── schemas/      # Esquemas Zod por recurso
@@ -91,6 +91,8 @@ npm run seed:reset
 ```
 
 Este modo requiere `--confirm-reset`, que ya incluye el script. El borrado de documentos de las colecciones de Fusions3D es irreversible: ejecútalo solo en una base de pruebas.
+
+El reinicio no toca las colecciones del carrito ni de pedidos (`carts`, `cart_items`, `idempotency_keys`, `orders`, `order_items`, `payments` y `tickets`). Tras un `seed:reset`, pueden quedar carritos o pedidos que apunten a usuarios o variantes borrados. Si necesitas una base completamente limpia, bórralas a mano.
 
 El seed está bloqueado con `NODE_ENV=production`, tanto en modo normal como en `seed:reset`. Tampoco modifica la estructura de la base: no crea índices ni colecciones por su cuenta (`autoIndex` y `autoCreate` están desactivados), solo inserta, actualiza y borra documentos. Los índices de `profiles`, `revoked_tokens` y `refresh_tokens` los crea la aplicación al conectarse.
 
@@ -243,6 +245,46 @@ Las rutas de IA llaman al microservicio `fusions3d-ai` mediante `AiService`. Son
 
 Para ahorrar llamadas, el resultado se guarda en `print_review_summaries` o `print_sentiments` (una fila por impresión). La firma de caché es `número de comentarios:última actualización`: si no ha cambiado ningún comentario, se devuelve lo guardado. Ambas analizan como máximo los 60 comentarios más recientes. Si la IA no responde o devuelve un error, la API responde `503` (`AI_UNAVAILABLE` si no hay conexión o el código de error del microservicio en otro caso) y no guarda nada en caché.
 
+### Carrito
+
+Montado en `/api/cart`. Requiere sesión de cualquier usuario activo (`_auth`). Cada usuario tiene un único carrito (`carts`) con sus líneas (`cart_items`, único por usuario y variante).
+
+| Método | Endpoint | Descripción |
+|---|---|---|
+| GET | `/api/cart` | Carrito actual |
+| POST | `/api/cart/items` | Añade una variante `{ variantId }` (o suma 1 si ya existe) |
+| PATCH | `/api/cart/items/:variantId` | Cambia la cantidad `{ action: "increment" \| "decrement" }`. Decrementar en cantidad 1 elimina la línea |
+| DELETE | `/api/cart/items/:variantId` | Elimina una línea |
+| DELETE | `/api/cart` | Vacía el carrito |
+
+Las mutaciones (POST, PATCH y DELETE) requieren la cabecera `Idempotency-Key` con un UUID. Opcionalmente aceptan `If-Match` con la `version` del carrito que se está viendo.
+
+- **Respuesta**: `{ items, totalItems, totalPrice, version }`. Cada línea incluye `variantId`, `variantSlug`, `sku`, `printName`, `printSlug`, `materialName`, `color`, `unitPrice`, `quantity`, `totalPrice` y `cover` (`{ imageUrl, altText }` o `null`).
+- **Precios**: se recalculan siempre con el precio actual de la variante, tanto al leer como al mutar.
+- **Variantes no visibles**: si una variante deja de ser visible en la tienda, su línea se conserva pero no se muestra ni cuenta en los totales.
+- **Idempotencia**: repetir una clave ya aplicada devuelve la respuesta guardada sin volver a aplicar el cambio. Reutilizarla con otro cuerpo responde `422 IDEMPOTENCY_KEY_REUSED`.
+- **Versión**: si `If-Match` no coincide con la versión actual, responde `409 CART_OUTDATED` sin aplicar el cambio. La respuesta de error no incluye el carrito: el cliente debe volver a pedirlo con `GET /api/cart`. Si `If-Match` no es un número, `400 CART_VERSION_INVALID`.
+- **Errores**: `400 IDEMPOTENCY_KEY_REQUIRED` o `IDEMPOTENCY_KEY_INVALID`, `404 VARIANT_NOT_FOUND` (variante inexistente o no visible), `404 CART_ITEM_NOT_FOUND` (la línea no está en el carrito).
+- Todas las mutaciones se ejecutan en una transacción y el carrito se bloquea mientras tanto, así que las peticiones simultáneas del mismo usuario se serializan.
+
+### Checkout y facturas
+
+Montado en `/api/checkout`. Requiere sesión de cualquier usuario activo (`_auth`). Esta primera versión no integra pasarela de pago: el checkout crea el pedido directamente como pagado.
+
+| Método | Endpoint | Descripción |
+|---|---|---|
+| POST | `/api/checkout` | Convierte el carrito en un pedido pagado. Requiere `Idempotency-Key`. Devuelve `201` con `{ order: { id, name, amount, status, createdAt }, version }` |
+| GET | `/api/checkout/orders?page=1&limit=10` | Pedidos del usuario, más recientes primero: `{ orders, total, page, limit }`. `limit` máximo 50 |
+| GET | `/api/checkout/orders/:id` | Detalle del pedido: `{ order, items, payment, ticket }` |
+
+- **Pedido**: cada pedido recibe un `code` único generado al crearse (`F3D-` seguido de 8 caracteres alfanuméricos sin caracteres ambiguos, p. ej. `F3D-7K2QWM9P`). Tiene un índice único en la colección. El importe es el total del carrito en el momento del checkout.
+- **Líneas**: `items` contiene `variantId`, `printName`, `color`, `cover`, `price` (precio unitario en el momento de la compra), `quantity` y `totalPrice`.
+- **Pago y factura**: se crean un `Payment` en estado `paid` y un `Ticket` en estado `issued`, ambos con el importe del pedido.
+- **Carrito**: al completar el checkout se vacían todas las líneas del carrito, incluidas las de variantes que ya no son visibles.
+- **Atomicidad**: el pedido, sus líneas, el pago, el ticket, el contador y el vaciado del carrito se guardan en una sola transacción. Si algo falla, no queda nada a medias.
+- **Idempotencia**: repetir la misma clave devuelve el mismo pedido sin crear otro. Reutilizarla con otro cuerpo responde `422`.
+- **Errores**: `400 CART_EMPTY` si el carrito no tiene líneas visibles, `404 ORDER_NOT_FOUND` si el pedido no existe o no es del usuario, y `400 VALIDATION_ERROR` si el id no es válido.
+
 ### Rutas adicionales
 
 | Método | Endpoint | Descripción |
@@ -269,6 +311,13 @@ Para ahorrar llamadas, el resultado se guarda en `print_review_summaries` o `pri
 | Profile | `userId` (único), `name`, `phone`, `addresses`, `avatarUrl` |
 | RevokedToken | `tokenId` (jti del access token revocado), `expiresAt` (TTL) |
 | RefreshToken | `tokenId` (jti), `userId`, `expiresAt` (TTL), `revokedAt` |
+| Cart | `userId` (único), `totalItems`, `totalPrice`, `version` (colección `carts`) |
+| CartItem | `userId`, `variantId`, `quantity` (≥ 1), `totalPrice`; único por `userId` + `variantId` (colección `cart_items`) |
+| Order | `userId`, `code` (`F3D-XXXXXXXX`, único), `amount`, `status` (`pending` \| `paid`) (colección `orders`) |
+| OrderItem | `orderId`, `variantId`, `price` (precio unitario en la compra), `quantity` (colección `order_items`) |
+| Payment | `orderId` (único), `amount`, `status` (`pending` \| `paid`) (colección `payments`) |
+| Ticket | `orderId` (único), `amount`, `status` (`pending` \| `issued`) (colección `tickets`) |
+| IdempotencyKey | `userId`, `key`, `fingerprint`, `body` (respuesta guardada de las mutaciones de carrito y checkout) |
 
 Las imágenes se asocian mediante `entityType` y `entityId`, y se devuelven pobladas en impresiones y categorías. Al crear o actualizar una impresión se puede enviar `images` como una lista de URLs HTTP/HTTPS. En un `PATCH`, la lista reemplaza las imágenes actuales: una lista vacía las elimina todas de esa impresión. Los archivos siguen alojados externamente. Las variantes no tienen imágenes.
 
@@ -282,6 +331,8 @@ Las imágenes se asocian mediante `entityType` y `entityId`, y se devuelven pobl
 - Los likes se guardan en `variant_likes`, con un índice único por variante y usuario, así que un usuario no puede duplicar un like aunque haga peticiones simultáneas. `PrintVariant.likesCount` es un contador desnormalizado que se incrementa o decrementa al dar o quitar el like; no se puede enviar desde el cuerpo de las peticiones de variantes.
 - En el listado público de impresiones, `totalLikes` es la suma de `likesCount` de sus variantes visibles.
 - Las valoraciones se guardan en `variant_reviews`, con un índice único por variante y usuario: un usuario tiene una sola valoración por variante. `PrintVariant.ratingAverage` y `ratingCount` son contadores desnormalizados que se recalculan en cada alta, edición o borrado; no se pueden enviar desde las peticiones de variantes. El detalle público de una impresión (`/api/shop/prints/:slug`) incluye `ratingAverage` y `ratingCount` en cada variante.
+- El carrito y el checkout usan el mismo mecanismo de idempotencia (`idempotency_keys`) y de versión que el resto de mutaciones del carrito. La clave se guarda en la misma transacción que la operación, así que un fallo a mitad no deja la clave ni los cambios a medias.
+- Los pedidos y facturas son de solo lectura desde la API: no hay endpoints para editarlos, cancelarlos ni reembolsarlos.
 - Desactivar una variante no borra sus comentarios; siguen contando en su media y en los listados de ADMIN. Solo los borra el propio autor o un ADMIN.
 - El borrado es lógico (`deletedAt`) y no elimina documentos físicamente.
 - Las contraseñas se hashean con Argon2id mediante `src/utils/password.util.js`; la lógica JWT está centralizada en `src/utils/jwt.util.js`.
