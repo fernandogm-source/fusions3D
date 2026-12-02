@@ -25,6 +25,10 @@ export function getErrorMessage(error: unknown): string {
 
     // Mensaje enviado por el backend: { success: false, error: { code, message, details } }
     const body = error.error as Partial<ApiErrorBody> | undefined;
+    const backendCode = body?.error?.code;
+    if (backendCode?.startsWith('DUPLICATE_')) {
+      return 'Ya existe un registro con esos datos. Revisa la información e inténtalo de nuevo.';
+    }
     const backendMessage = body?.error?.message;
     if (backendMessage) {
       const details = body?.error?.details?.map((d) => d.message).filter(Boolean).join(' ');

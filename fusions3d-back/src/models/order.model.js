@@ -4,10 +4,9 @@ const mongoose = require('mongoose');
 const CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 
 function generateOrderCode() {
-  const bytes = crypto.randomBytes(8);
   let code = '';
-  for (const byte of bytes) {
-    code += CODE_ALPHABET[byte % CODE_ALPHABET.length];
+  for (let i = 0; i < 8; i++) {
+    code += CODE_ALPHABET[crypto.randomInt(CODE_ALPHABET.length)];
   }
   return `F3D-${code}`;
 }

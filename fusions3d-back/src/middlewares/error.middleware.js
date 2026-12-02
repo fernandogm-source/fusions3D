@@ -35,8 +35,15 @@ function errorHandler(error, _req, res, _next) {
 
   if (error.code === 11000) {
     statusCode = 409;
-    code = 'DUPLICATE_KEY';
-    message = 'Ya existe un registro con el mismo identificador único';
+
+    const fields = Object.keys(error.keyPattern ?? error.keyValue ?? {});
+    const indexName = error.message?.match(/index: ([^\s]+)/)?.[1] ?? null;
+    const fieldText = fields.join(', ') || indexName || 'identificador único';
+
+    code = fields.length === 1 ? `DUPLICATE_${fields[0].toUpperCase()}` : 'DUPLICATE_KEY';
+    message = `Ya existe un registro con el mismo identificador único (${fieldText})`;
+
+    console.error('[E11000]', error.message);
   }
 
   if (statusCode >= 500) {
