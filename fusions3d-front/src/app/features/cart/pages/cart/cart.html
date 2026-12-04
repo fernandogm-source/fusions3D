@@ -79,7 +79,15 @@
           <span class="text-ink-muted">Total</span>
           <span class="font-display text-2xl font-semibold text-brand-light">{{ price(store.totalPrice()) }}</span>
         </div>
-        <a routerLink="/carrito/resumen" class="btn btn-primary">Ir al resumen</a>
+        @if (checkoutError()) {
+          <p role="alert" class="rounded-lg border border-danger/25 bg-danger/10 px-4 py-3 text-sm text-danger">{{ checkoutError() }}</p>
+        }
+        <button
+          type="button"
+          class="btn btn-primary"
+          [disabled]="checkingOut() || store.pendingId() !== null"
+          (click)="checkout()"
+        >{{ checkingOut() ? 'Procesando…' : 'Finalizar compra' }}</button>
         <button
           type="button"
           class="btn btn-action btn-action-delete"

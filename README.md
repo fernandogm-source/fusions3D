@@ -20,7 +20,8 @@ Aplicación full-stack para gestionar un catálogo de piezas impresas en 3D. El 
 - Likes en variantes: cualquier usuario con sesión puede marcar o desmarcar "me gusta" en una variante desde la tienda. Cada usuario puede dar un solo like por variante, y el contador `likesCount` se actualiza al dar o quitar el like. El catálogo muestra el total de likes de cada impresión y cada usuario tiene su página "Mis likes" (`/perfil/likes`) con las variantes que ha marcado.
 - Valoraciones y comentarios: en el detalle de cada impresión, los clientes con sesión valoran una variante con 1 a 5 estrellas y escriben un comentario (uno por variante). Pueden editar o borrar el suyo. La tienda muestra la media y el número de valoraciones de cada variante, el reparto de estrellas con filtros y la lista de comentarios. Cada alta, edición o borrado recalcula la media de la variante.
 - Carrito por usuario (`/carrito`): añadir variantes, cambiar cantidades y eliminar líneas. Los precios y el total se calculan siempre en el backend con el precio actual de cada variante. Las mutaciones son idempotentes y tienen control de versión para no pisar cambios hechos en otra pestaña.
-- Checkout (`/carrito/resumen`): "Finalizar compra" crea un pedido con un código único (`F3D-XXXXXXXX`), lo marca como pagado, emite su ticket y vacía el carrito. La pasarela de pago todavía no está integrada: el pago se registra como completado de forma automática.
+- Checkout desde el carrito (`/carrito`): "Finalizar compra" crea un pedido pendiente con un código único (`F3D-XXXXXXXX`), con su pago y su ticket también pendientes, y vacía el carrito. Solo puede haber un pedido pendiente por usuario. Después lleva a la factura del pedido y abre el modal de pago.
+- Pago con tarjeta con Stripe (solo rol `USER`): el modal de una factura pendiente crea un PaymentIntent en el backend, cobra con Stripe.js (número, caducidad y CVC, sin código postal) y confirma el pago en el backend. Solo el backend marca el pedido como pagado y emite el ticket; Stripe no decide estados. Repetir o reintentar un pago no genera cobros duplicados.
 - Mis facturas (`/perfil/facturas`): lista de pedidos del usuario con su código y total. Cada pedido tiene su detalle (`/perfil/facturas/:id`) con la portada, el nombre y el color de cada variante, el importe, el estado del pago y del ticket.
 - Resumen con IA: la tienda muestra un resumen en lenguaje natural de la opinión de los clientes sobre una impresión, generado por el servicio de IA y guardado en caché hasta que cambien sus comentarios.
 - Panel de comentarios (`/admin/reviews`, solo ADMIN): lista las impresiones con comentarios, con buscador por nombre, paginación y orden por nombre, media o número de comentarios (de mayor a menor y de menor a mayor). Desde ahí se abre cada impresión para filtrar, borrar comentarios y consultar el análisis de sentimiento (porcentajes de positivos, neutros y negativos y un resumen generado con IA).
@@ -36,8 +37,8 @@ Aplicación full-stack para gestionar un catálogo de piezas impresas en 3D. El 
 
 | Aplicación | Tecnologías |
 |---|---|
-| Frontend | Angular 20, TypeScript 5.9, Tailwind CSS 4, RxJS, Signals, Reactive Forms, SweetAlert2 |
-| Backend | Node.js 20+, Express 4, MongoDB, Mongoose 8, Zod 4, Argon2, JWT, Helmet, CORS, Morgan |
+| Frontend | Angular 20, TypeScript 5.9, Tailwind CSS 4, RxJS, Signals, Reactive Forms, SweetAlert2, Stripe.js (`@stripe/stripe-js`) |
+| Backend | Node.js 20+, Express 4, MongoDB, Mongoose 8, Zod 4, Argon2, JWT, Stripe SDK (PaymentIntents), Helmet, CORS, Morgan |
 | Gateway | Node.js 20+, Express, reenvío de `/api` al backend |
 | Servicio de IA | Node.js 20+, Express, OpenRouter (modelos gratuitos con respaldo entre modelos), Zod |
 
@@ -70,6 +71,8 @@ JWT_REFRESH_EXPIRES_IN=7d
 ```
 
 Para generar una clave: `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`. Usa una distinta para `JWT_SECRET` y para `JWT_REFRESH_SECRET`. Si la API está detrás de un proxy, define `TRUST_PROXY`.
+
+Para los pagos, añade `STRIPE_SECRET_KEY` con la clave secreta de prueba de Stripe (`sk_test_…`) y configura `stripePublishableKey` (`pk_test_…`) en el frontend. Detalles en el [README del backend](./fusions3d-back/README.md#pagos-con-stripe).
 
 ```bash
 npm run dev
@@ -156,6 +159,7 @@ Todos los recursos están bajo `/api`; la tabla completa está en el [README del
 | Mis likes | `/api/profiles/likes` |
 | Carrito | `/api/cart` |
 | Checkout y pedidos | `/api/checkout` |
+| Pagos de pedidos con Stripe (solo USER) | `/api/payments/:id/intent` y `/api/payments/:id/confirm` |
 | Pedidos de cualquier usuario (ADMIN) | `/api/orders` (`?userId=`, `code`, `from`, `to`, `page`, `limit`) y `/api/orders/:id` |
 | Valoraciones y comentarios de una impresión | `/api/shop/prints/:slug/reviews` |
 | Resumen de valoraciones con IA | `/api/shop/prints/:slug/reviews/ai-summary` |
@@ -182,7 +186,7 @@ El archivo `fusions3d-front/src/environments/environment.ts` todavía apunta a `
 ## Limitaciones conocidas
 
 - No hay subida de archivos ni endpoints independientes para imágenes; las URLs de imágenes de impresiones se gestionan al crear o actualizar la impresión.
-- El checkout no integra pasarela de pago: todo pedido nace pagado y su ticket emitido. No hay cancelaciones, reembolsos, envíos ni envío de facturas por correo, y las facturas no se generan como PDF.
+- No hay webhook de Stripe: si el navegador se cierra justo después de cobrar, el pedido sigue pendiente hasta que el usuario vuelva a pagarlo desde su factura. No hay cancelaciones, reembolsos, envíos ni envío de facturas por correo, y las facturas no se generan como PDF.
 - Al hacer checkout se vacía todo el carrito, también las líneas de variantes que ya no son visibles en la tienda. Esas líneas no se cobran, pero se pierden.
 - El backend tiene tests unitarios e integración con `npm test`, pero la cobertura es parcial (sobre todo shop, búsqueda, slugs y query builder).
 - La topbar antigua del panel (`layouts/main-layout/topbar`) ya no se usa y está pendiente de eliminar. En móvil el panel no tiene botón de menú, así que el sidebar solo se ve en escritorio.

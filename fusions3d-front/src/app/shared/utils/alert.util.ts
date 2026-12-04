@@ -33,6 +33,16 @@ export function showSuccess(message: string, title?: string): void {
   });
 }
 
+/** Aviso de éxito centrado en la pantalla con el tick verde; espera a que el usuario lo acepte. */
+export async function showSuccessDialog(title: string, text?: string): Promise<void> {
+  await themedSwal.fire({
+    icon: 'success',
+    title,
+    text,
+    confirmButtonText: 'Aceptar',
+  });
+}
+
 /** Diálogo de confirmación (acciones destructivas). Devuelve true si se confirma. */
 export async function confirmAction(options: {
   title: string;

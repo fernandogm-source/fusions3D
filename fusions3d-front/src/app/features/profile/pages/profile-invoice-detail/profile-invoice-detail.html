@@ -52,7 +52,48 @@
           <span class="text-ink-muted">Total</span>
           <span class="font-display text-2xl font-semibold text-brand-light">{{ price(data.order.amount) }}</span>
         </div>
+        @if (!admin && data.order.status === 'pending') {
+          <button type="button" class="btn btn-primary" (click)="openPayment()">
+            Pagar {{ price(data.order.amount) }}
+          </button>
+        }
       </aside>
     </div>
+
+    @if (!admin && data.order.status === 'pending') {
+      <dialog
+        #paymentDialog
+        class="m-auto w-[min(92vw,28rem)] rounded-2xl border border-line bg-elevated p-0 text-ink shadow-2xl backdrop:bg-black/70"
+        aria-labelledby="payment-modal-title"
+        (cancel)="onPaymentDialogCancel($event)"
+      >
+        <form (submit)="$event.preventDefault(); pay()" class="flex flex-col gap-5 p-6">
+          <div class="flex flex-col gap-1">
+            <h3 id="payment-modal-title" class="font-display text-lg font-semibold text-ink">Pagar con tarjeta</h3>
+            <p class="text-sm text-ink-muted">Pedido {{ data.order.code }} · Total {{ price(data.order.amount) }}</p>
+          </div>
+
+          <div class="flex flex-col gap-3">
+            <span class="label">Datos de la tarjeta</span>
+            <div #cardNumberHost class="rounded-lg border border-line-strong bg-surface px-3 py-3"></div>
+            <div class="grid grid-cols-2 gap-3">
+              <div #cardExpiryHost class="rounded-lg border border-line-strong bg-surface px-3 py-3"></div>
+              <div #cardCvcHost class="rounded-lg border border-line-strong bg-surface px-3 py-3"></div>
+            </div>
+          </div>
+
+          @if (payError()) {
+            <p role="alert" class="rounded-lg border border-red-400/40 bg-red-400/10 px-3 py-2 text-sm text-red-300">{{ payError() }}</p>
+          }
+
+          <div class="flex flex-wrap justify-end gap-3">
+            <button type="button" class="btn btn-ghost" [disabled]="paying()" (click)="closePayment()">Cancelar</button>
+            <button type="submit" class="btn btn-primary" [disabled]="paying()">
+              {{ paying() ? 'Procesando pago…' : 'Pagar ' + price(data.order.amount) }}
+            </button>
+          </div>
+        </form>
+      </dialog>
+    }
   }
 </section>

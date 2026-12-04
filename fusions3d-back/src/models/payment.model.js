@@ -17,6 +17,19 @@ const paymentSchema = new mongoose.Schema(
       type: String,
       enum: ['pending', 'paid'],
       default: 'pending'
+    },
+    stripePaymentIntentId: {
+      type: String,
+      trim: true
+    },
+    idempotencyKey: {
+      type: String,
+      trim: true
+    },
+    intentAttempts: {
+      type: Number,
+      default: 0,
+      min: 0
     }
   },
   {
@@ -25,5 +38,7 @@ const paymentSchema = new mongoose.Schema(
     timestamps: true
   }
 );
+
+paymentSchema.index({ stripePaymentIntentId: 1 }, { unique: true, sparse: true });
 
 module.exports = mongoose.model('Payment', paymentSchema);

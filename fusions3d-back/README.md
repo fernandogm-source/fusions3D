@@ -13,6 +13,7 @@ API REST de Fusions3D, desarrollada con Node.js, Express y MongoDB.
 - `jsonwebtoken` para JWT (access y refresh tokens) y `express-rate-limit` para limitar intentos de login, registro y renovación de sesión
 - `slugify` para slugs
 - Cliente HTTP nativo (`fetch`) hacia el microservicio de IA (`fusions3d-ai`) para el chat, el sentimiento y los resúmenes de comentarios
+- SDK `stripe` para PaymentIntents (cobro de pedidos con tarjeta)
 
 ## Arquitectura
 
@@ -20,6 +21,7 @@ Cada recurso de negocio sigue el flujo **routes → controllers → services →
 
 ```text
 src/
+├── clients/      # Clientes de servicios externos (Stripe)
 ├── config/       # Conexión a MongoDB
 ├── controllers/  # Controladores HTTP por recurso
 ├── middlewares/  # Validación, autenticación, autorización y errores
@@ -55,6 +57,7 @@ JWT_REFRESH_EXPIRES_IN=7d
 AI_SERVICE_URL=http://localhost:3001/ai/v1
 AI_SERVICE_KEY=<misma clave que AI_SERVICE_KEY en fusions3d-ai>
 AI_REQUEST_TIMEOUT_MS=45000
+STRIPE_SECRET_KEY=<clave secreta de Stripe, sk_test_… en desarrollo>
 ```
 
 `AI_SERVICE_URL` y `AI_SERVICE_KEY` son necesarias para el chat de la tienda, el análisis de sentimiento y los resúmenes de comentarios. Si no están configuradas, esas rutas responden `503 AI_NOT_CONFIGURED`; el resto de la API funciona igual.
@@ -272,25 +275,41 @@ Las mutaciones (POST, PATCH y DELETE) requieren la cabecera `Idempotency-Key` co
 
 ### Checkout y facturas
 
-Montado en `/api/checkout`. Requiere sesión de cualquier usuario activo (`_auth`). Esta primera versión no integra pasarela de pago: el checkout crea el pedido directamente como pagado.
+Montado en `/api/checkout`. Requiere sesión de cualquier usuario activo (`_auth`). El checkout crea el pedido en estado `pending`; el pago se completa después con [Pagos con Stripe](#pagos-con-stripe).
 
 | Método | Endpoint | Descripción |
 |---|---|---|
-| POST | `/api/checkout` | Convierte el carrito en un pedido pagado. Requiere `Idempotency-Key`. Devuelve `201` con `{ order: { id, name, amount, status, createdAt }, version }` |
+| POST | `/api/checkout` | Convierte el carrito en un pedido pendiente de pago y vacía el carrito. Requiere `Idempotency-Key`. Devuelve `201` con `{ order: { id, code, amount, status: "pending", createdAt }, version }`. Si el usuario ya tiene un pedido pendiente, responde `409 PENDING_ORDER_EXISTS` |
 | GET | `/api/checkout/orders?page=1&limit=10` | Pedidos del usuario, más recientes primero: `{ orders, total, page, limit }`. `limit` máximo 50 |
 | GET | `/api/checkout/orders/:id` | Detalle del pedido: `{ order, items, payment, ticket }` |
-| GET | `/api/orders?userId=<USER_ID>&code=&from=&to=&page=1&limit=10` | Pedidos de cualquier usuario (solo ADMIN): `{ orders, total, page, limit }`. `code` busca por código sin distinguir mayúsculas. `from` (incluido) y `to` (excluido) son instantes ISO; el front envía el inicio del día local. `from` debe ser anterior a `to` |
-| GET | `/api/orders/:id` | Detalle de cualquier pedido (solo ADMIN), mismo formato que el del cliente |
 | GET | `/api/orders?userId=<USER_ID>&code=&from=&to=&page=1&limit=10` | Pedidos de cualquier usuario (solo ADMIN): `{ orders, total, page, limit }`. `code` busca por código sin distinguir mayúsculas. `from` (incluido) y `to` (excluido) son instantes ISO; el front envía el inicio del día local. `from` debe ser anterior a `to` |
 | GET | `/api/orders/:id` | Detalle de cualquier pedido (solo ADMIN), mismo formato que el del cliente |
 
 - **Pedido**: cada pedido recibe un `code` único generado al crearse (`F3D-` seguido de 8 caracteres alfanuméricos sin caracteres ambiguos, p. ej. `F3D-7K2QWM9P`). Tiene un índice único en la colección. El importe es el total del carrito en el momento del checkout.
 - **Líneas**: `items` contiene `variantId`, `printName`, `color`, `cover`, `price` (precio unitario en el momento de la compra), `quantity` y `totalPrice`.
-- **Pago y factura**: se crean un `Payment` en estado `paid` y un `Ticket` en estado `issued`, ambos con el importe del pedido.
-- **Carrito**: al completar el checkout se vacían todas las líneas del carrito, incluidas las de variantes que ya no son visibles.
+- **Pago y factura**: se crean un `Payment` y un `Ticket` en estado `pending`, con el importe del pedido. Pasan a `paid` e `issued` al confirmar el pago con Stripe (ver [Pagos con Stripe](#pagos-con-stripe)).
+- **Carrito**: al crear el pedido se vacían todas las líneas del carrito, incluidas las de variantes que ya no son visibles.
+- **Un pedido pendiente a la vez**: mientras un usuario tenga un pedido `pending`, un nuevo checkout responde `409 PENDING_ORDER_EXISTS`.
 - **Atomicidad**: el pedido, sus líneas, el pago, el ticket, el contador y el vaciado del carrito se guardan en una sola transacción. Si algo falla, no queda nada a medias.
 - **Idempotencia**: repetir la misma clave devuelve el mismo pedido sin crear otro. Reutilizarla con otro cuerpo responde `422`.
-- **Errores**: `400 CART_EMPTY` si el carrito no tiene líneas visibles, `404 ORDER_NOT_FOUND` si el pedido no existe o no es del usuario, y `400 VALIDATION_ERROR` si el id no es válido.
+- **Errores**: `400 CART_EMPTY` si el carrito no tiene líneas visibles, `409 PENDING_ORDER_EXISTS` si el usuario ya tiene un pedido pendiente, `404 ORDER_NOT_FOUND` si el pedido no existe o no es del usuario, y `400 VALIDATION_ERROR` si el id no es válido.
+
+### Pagos con Stripe
+
+Montado en `/api/payments`. Solo para usuarios con rol `USER` (`_auth` y `_user`). Stripe se usa solo como capa de cobro: el importe es el `amount` del pedido ya calculado por el backend, y el estado del pedido, el pago y el ticket los decide el backend.
+
+| Método | Endpoint | Descripción |
+|---|---|---|
+| POST | `/api/payments/:id/intent` | Crea el PaymentIntent del pedido o reutiliza el activo. Devuelve `{ paymentIntentId, status, clientSecret }`; `clientSecret` es `null` si Stripe ya lo tiene cobrado. Solo para pedidos `pending` (`409 ORDER_NOT_PENDING`) |
+| POST | `/api/payments/:id/confirm` | Consulta el PaymentIntent en Stripe y, si está `succeeded`, marca pago, pedido y ticket como pagados. Devuelve el detalle del pedido (`{ order, items, payment, ticket }`) |
+
+- **Un PaymentIntent activo por pedido**: el importe se envía en céntimos, con moneda `eur`, y la clave de idempotencia de Stripe es `pi-<pedido>-<intento>`. Dobles clics y reintentos devuelven el mismo PaymentIntent. Si Stripe lo ha cancelado, se crea uno nuevo con el siguiente número de intento.
+- **Validación antes de confirmar**: `confirm` comprueba el id del PaymentIntent, `metadata.orderId`, el importe y la moneda. Si no coinciden: `409 PAYMENT_INTENT_MISMATCH`. Si el pago no está completado: `402 PAYMENT_NOT_COMPLETED`, sin cambiar nada.
+- **Transaccional e idempotente**: la confirmación se ejecuta en una transacción con actualizaciones condicionales (`status: 'pending'`). Llamarla dos veces o en paralelo deja el pedido pagado una sola vez y con un único ticket. Si el pedido ya está pagado, no vuelve a consultar Stripe.
+- **Errores**: `404 ORDER_NOT_FOUND` si el pedido no existe o no es del usuario, `409 PAYMENT_INTENT_MISSING` si todavía no se ha creado el intento, y `500 PAYMENT_NOT_CONFIGURED` si falta `STRIPE_SECRET_KEY`.
+- **Flujo del frontend**: `intent` → `stripe.confirmCardPayment(clientSecret)` → `confirm`. Si el navegador se cierra después de cobrar, el pedido sigue pendiente; al volver a pagar, `intent` devuelve el PaymentIntent ya cobrado y `confirm` completa el pedido.
+- **Pendiente**: un webhook `payment_intent.succeeded` que llame a la misma lógica de confirmación.
+- **Tests**: `tests/integration/payments.test.js` sustituye el cliente de Stripe por un stub, así que no llama a la API real.
 
 ### Rutas adicionales
 
@@ -322,7 +341,7 @@ Montado en `/api/checkout`. Requiere sesión de cualquier usuario activo (`_auth
 | CartItem | `userId`, `variantId`, `quantity` (≥ 1), `totalPrice`; único por `userId` + `variantId` (colección `cart_items`) |
 | Order | `userId`, `code` (`F3D-XXXXXXXX`, único), `amount`, `status` (`pending` \| `paid`) (colección `orders`) |
 | OrderItem | `orderId`, `variantId`, `price` (precio unitario en la compra), `quantity` (colección `order_items`) |
-| Payment | `orderId` (único), `amount`, `status` (`pending` \| `paid`) (colección `payments`) |
+| Payment | `orderId` (único), `amount`, `status` (`pending` \| `paid`), `stripePaymentIntentId` (único, disperso), `idempotencyKey`, `intentAttempts` (colección `payments`) |
 | Ticket | `orderId` (único), `amount`, `status` (`pending` \| `issued`) (colección `tickets`) |
 | IdempotencyKey | `userId`, `key`, `fingerprint`, `body` (respuesta guardada de las mutaciones de carrito y checkout) |
 

@@ -406,19 +406,28 @@ Idempotency-Key: {{$guid}}
 
 ## Checkout y facturas
 
-El checkout crea el pedido directamente como pagado y vacía el carrito. Requiere `Idempotency-Key`.
+El checkout crea el pedido pendiente de pago (con su pago y ticket también pendientes) y vacía el carrito. Requiere `Idempotency-Key`.
 
 ```http
 POST {{baseUrl}}/api/checkout
 Idempotency-Key: {{$guid}}
 ```
 
-Respuesta esperada (`201`): `data.order` con `code` (`F3D-XXXXXXXX`), `amount`, `status: "paid"` y `id`. Si el carrito no tiene líneas visibles responde `400 CART_EMPTY`.
+Respuesta esperada (`201`): `data.order` con `code` (`F3D-XXXXXXXX`), `amount`, `status: "pending"` y `id`. Si el carrito no tiene líneas visibles responde `400 CART_EMPTY`.
 
 ```http
 GET {{baseUrl}}/api/checkout/orders?page=1&limit=10
 GET {{baseUrl}}/api/checkout/orders/<ORDER_ID>
 ```
+
+Pago con Stripe (solo rol `USER`, requiere `STRIPE_SECRET_KEY` en el entorno):
+
+```http
+POST {{baseUrl}}/api/payments/<ORDER_ID>/intent
+POST {{baseUrl}}/api/payments/<ORDER_ID>/confirm
+```
+
+`intent` devuelve `clientSecret` (reutiliza el PaymentIntent activo). `confirm` solo marca el pedido como `paid` si Stripe reporta el pago como `succeeded`; si no, responde `402 PAYMENT_NOT_COMPLETED`.
 
 El detalle devuelve `order`, `items` (con `printName`, `color`, `cover`, `price`, `quantity` y `totalPrice`), `payment` y `ticket`. Un pedido de otro usuario responde `404 ORDER_NOT_FOUND`.
 

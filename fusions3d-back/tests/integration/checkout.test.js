@@ -120,6 +120,27 @@ after(async () => {
   await mongod.stop();
 });
 
+async function settleOrder(orderId) {
+  await Order.updateOne({ _id: orderId }, { status: 'paid' });
+  await Payment.updateOne({ orderId }, { status: 'paid' });
+  await Ticket.updateOne({ orderId }, { status: 'issued' });
+  await CartItem.deleteMany({});
+  await Cart.updateMany({}, { totalItems: 0, totalPrice: 0 });
+}
+
+test('con un pedido pendiente no se puede hacer otro checkout', async () => {
+  await resetData();
+  await fillCart(tokenAna, variantA._id, 1);
+  await request('POST', '/api/checkout', tokenAna);
+  await fillCart(tokenAna, variantB._id, 1);
+
+  const { status, body } = await request('POST', '/api/checkout', tokenAna);
+
+  assert.equal(status, 409);
+  assert.equal(body.error.code, 'PENDING_ORDER_EXISTS');
+  assert.equal(await Order.countDocuments({}), 1);
+});
+
 test('el checkout sin sesión devuelve 401', async () => {
   const { status, body } = await request('POST', '/api/checkout', null);
 
@@ -148,7 +169,7 @@ test('hacer checkout con el carrito vacío devuelve 400 y no crea pedidos', asyn
   assert.equal(await Order.countDocuments({}), 0);
 });
 
-test('el checkout crea el pedido pagado con pago y ticket, y vacía el carrito', async () => {
+test('el checkout crea el pedido pendiente con pago y ticket pendientes, y vacía el carrito', async () => {
   await resetData();
   await fillCart(tokenAna, variantA._id, 2);
   await fillCart(tokenAna, variantB._id, 1);
@@ -158,11 +179,11 @@ test('el checkout crea el pedido pagado con pago y ticket, y vacía el carrito',
   assert.equal(status, 201);
   assert.match(body.data.order.code, /^F3D-[A-HJ-NP-Z2-9]{8}$/);
   assert.equal(body.data.order.amount, 32);
-  assert.equal(body.data.order.status, 'paid');
+  assert.equal(body.data.order.status, 'pending');
 
   const order = await Order.findOne({}).lean();
   assert.equal(order.amount, 32);
-  assert.equal(order.status, 'paid');
+  assert.equal(order.status, 'pending');
 
   const items = await OrderItem.find({ orderId: order._id }).lean();
   assert.equal(items.length, 2);
@@ -172,11 +193,11 @@ test('el checkout crea el pedido pagado con pago y ticket, y vacía el carrito',
 
   const payment = await Payment.findOne({ orderId: order._id }).lean();
   assert.equal(payment.amount, 32);
-  assert.equal(payment.status, 'paid');
+  assert.equal(payment.status, 'pending');
 
   const ticket = await Ticket.findOne({ orderId: order._id }).lean();
   assert.equal(ticket.amount, 32);
-  assert.equal(ticket.status, 'issued');
+  assert.equal(ticket.status, 'pending');
 
   assert.equal(await CartItem.countDocuments({}), 0);
   const cart = await Cart.findOne({}).lean();
@@ -206,6 +227,7 @@ test('cada pedido recibe un código único, aunque sea del mismo usuario o de ot
 
   await fillCart(tokenAna, variantA._id, 1);
   const first = await request('POST', '/api/checkout', tokenAna);
+  await settleOrder(first.body.data.order.id);
   await fillCart(tokenAna, variantA._id, 1);
   const second = await request('POST', '/api/checkout', tokenAna);
 
@@ -282,6 +304,7 @@ test('listar pedidos devuelve solo los del usuario, más recientes primero', asy
   await resetData();
   await fillCart(tokenAna, variantA._id, 1);
   const first = await request('POST', '/api/checkout', tokenAna);
+  await settleOrder(first.body.data.order.id);
   await fillCart(tokenAna, variantB._id, 1);
   const second = await request('POST', '/api/checkout', tokenAna);
   await fillCart(tokenLuis, variantA._id, 1);
@@ -293,14 +316,15 @@ test('listar pedidos devuelve solo los del usuario, más recientes primero', asy
   assert.equal(body.data.total, 2);
   assert.deepEqual(body.data.orders.map((order) => order.code), [second.body.data.order.code, first.body.data.order.code]);
   assert.equal(body.data.orders[0].amount, 12);
-  assert.equal(body.data.orders[0].status, 'paid');
+  assert.equal(body.data.orders[0].status, 'pending');
 });
 
 test('la lista pagina los pedidos', async () => {
   await resetData();
   for (let i = 0; i < 3; i++) {
     await fillCart(tokenAna, variantA._id, 1);
-    await request('POST', '/api/checkout', tokenAna);
+    const created = await request('POST', '/api/checkout', tokenAna);
+    await settleOrder(created.body.data.order.id);
   }
 
   const { body } = await request('GET', '/api/checkout/orders?page=2&limit=2', tokenAna);
@@ -326,8 +350,8 @@ test('el detalle devuelve líneas con nombre, portada, pago y ticket', async () 
   assert.equal(body.data.items[0].cover.imageUrl, 'https://img.test/portada.jpg');
   assert.equal(body.data.items[0].quantity, 2);
   assert.equal(body.data.items[0].totalPrice, 20);
-  assert.equal(body.data.payment.status, 'paid');
-  assert.equal(body.data.ticket.status, 'issued');
+  assert.equal(body.data.payment.status, 'pending');
+  assert.equal(body.data.ticket.status, 'pending');
 });
 
 test('no se puede ver un pedido de otro usuario', async () => {

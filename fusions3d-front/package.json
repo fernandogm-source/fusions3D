@@ -28,6 +28,7 @@
     "@angular/forms": "^20.3.0",
     "@angular/platform-browser": "^20.3.0",
     "@angular/router": "^20.3.0",
+    "@stripe/stripe-js": "^10.5.0",
     "@tailwindcss/postcss": "^4.3.3",
     "ngx-skeleton-loader": "^13.0.0",
     "postcss": "^8.5.29",

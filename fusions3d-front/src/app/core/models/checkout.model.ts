@@ -37,6 +37,13 @@ export interface CheckoutResult {
   order: CheckoutOrder;
 }
 
+/** Respuesta de `/api/payments/:id/intent`. `clientSecret` es null si el pago ya está completado en Stripe. */
+export interface PaymentIntentResult {
+  paymentIntentId: string;
+  status: string;
+  clientSecret: string | null;
+}
+
 /** Filtros del listado de pedidos de un usuario en el panel (`/api/orders`). */
 export interface AdminOrdersQuery {
   code?: string;

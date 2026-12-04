@@ -18,11 +18,19 @@ const toOrderSummary = (order) => ({
 
 class CheckoutService {
   /**
-   * Convierte el carrito en un pedido ya pagado. Se ejecuta con el bloqueo, la idempotencia
-   * y el control de versión del carrito, así que un reintento no genera un segundo pedido.
+   * Convierte el carrito en un pedido pendiente de pago y lo vacía. Solo puede haber un pedido
+   * pendiente por usuario. Se ejecuta con el bloqueo, la idempotencia y el control de versión del carrito.
    */
   async checkout(userId, idempotency) {
     return cartService.mutate(userId, idempotency, async (session) => {
+      if (await repository.findPendingOrderByUser(userId, session)) {
+        throw new AppError(
+          'Ya tienes un pedido pendiente de pago. Complétalo desde Mis facturas.',
+          409,
+          'PENDING_ORDER_EXISTS'
+        );
+      }
+
       const { items, totalPrice } = await cartService.build(userId, session);
 
       if (items.length === 0) {
@@ -31,7 +39,7 @@ class CheckoutService {
 
       const amount = roundCurrency(totalPrice);
 
-      const order = await repository.createOrder({ userId, amount, status: 'paid' }, session);
+      const order = await repository.createOrder({ userId, amount, status: 'pending' }, session);
       const orderId = order._id;
 
       await repository.createOrderItems(
@@ -43,8 +51,8 @@ class CheckoutService {
         })),
         session
       );
-      await repository.createPayment({ orderId, amount, status: 'paid' }, session);
-      await repository.createTicket({ orderId, amount, status: 'issued' }, session);
+      await repository.createPayment({ orderId, amount, status: 'pending' }, session);
+      await repository.createTicket({ orderId, amount, status: 'pending' }, session);
 
       await cartRepository.deleteAllByUser(userId, session);
       await cartService.sync(userId, session);

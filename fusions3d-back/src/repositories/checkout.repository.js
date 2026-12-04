@@ -42,6 +42,11 @@ class CheckoutRepository {
     return Order.findById(orderId).lean();
   }
 
+  async findPendingOrderByUser(userId, session) {
+    return Order.findOne({ userId, status: 'pending' }).session(session).lean();
+  }
+
+
   async countOrdersForAdmin(filter) {
     return Order.countDocuments(filter);
   }
@@ -71,6 +76,26 @@ class CheckoutRepository {
 
   async findTicketByOrder(orderId) {
     return Ticket.findOne({ orderId }).lean();
+  }
+
+  async saveIntent(orderId, data) {
+    await Payment.updateOne({ orderId, status: 'pending' }, { $set: data });
+  }
+
+  async markPaymentPaid(orderId, session) {
+    return Payment.findOneAndUpdate(
+      { orderId, status: 'pending' },
+      { $set: { status: 'paid' } },
+      { new: true, session }
+    ).lean();
+  }
+
+  async markOrderPaid(orderId, session) {
+    await Order.updateOne({ _id: orderId, status: 'pending' }, { $set: { status: 'paid' } }, { session });
+  }
+
+  async issueTicket(orderId, session) {
+    await Ticket.updateOne({ orderId, status: 'pending' }, { $set: { status: 'issued' } }, { session });
   }
 }
 
