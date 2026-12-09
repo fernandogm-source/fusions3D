@@ -58,9 +58,12 @@ AI_SERVICE_URL=http://localhost:3001/ai/v1
 AI_SERVICE_KEY=<misma clave que AI_SERVICE_KEY en fusions3d-ai>
 AI_REQUEST_TIMEOUT_MS=45000
 STRIPE_SECRET_KEY=<clave secreta de Stripe, sk_test_… en desarrollo>
+STRIPE_WEBHOOK_SECRET=<secreto whsec_… del endpoint o de Stripe CLI>
 ```
 
 `AI_SERVICE_URL` y `AI_SERVICE_KEY` son necesarias para el chat de la tienda, el análisis de sentimiento y los resúmenes de comentarios. Si no están configuradas, esas rutas responden `503 AI_NOT_CONFIGURED`; el resto de la API funciona igual.
+
+`STRIPE_SECRET_KEY` habilita PaymentIntents. `STRIPE_WEBHOOK_SECRET` habilita `POST /api/payments/webhook`; sin él el endpoint responde `503 WEBHOOK_NOT_CONFIGURED`, pero no impide arrancar la API ni usar `/confirm`.
 
 Al arrancar, la API comprueba que ambos secretos existan, tengan al menos 32 bytes y sean distintos.
 
@@ -296,20 +299,23 @@ Montado en `/api/checkout`. Requiere sesión de cualquier usuario activo (`_auth
 
 ### Pagos con Stripe
 
-Montado en `/api/payments`. Solo para usuarios con rol `USER` (`_auth` y `_user`). Stripe se usa solo como capa de cobro: el importe es el `amount` del pedido ya calculado por el backend, y el estado del pedido, el pago y el ticket los decide el backend.
+Montado en `/api/payments`. Los endpoints `/intent` y `/confirm` solo están disponibles para usuarios con rol `USER` (`_auth` y `_user`); un ADMIN puede consultar el detalle de sus pedidos como cuenta autenticada, pero no puede pagar desde el modal ni recibir `200` en `/payments`. El endpoint `/webhook` no usa JWT y se autentica únicamente mediante la firma de Stripe. Stripe se usa solo como capa de cobro: el importe es el `amount` del pedido ya calculado por el backend, y el estado del pedido, el pago y el ticket los decide el backend.
 
 | Método | Endpoint | Descripción |
 |---|---|---|
 | POST | `/api/payments/:id/intent` | Crea el PaymentIntent del pedido o reutiliza el activo. Devuelve `{ paymentIntentId, status, clientSecret }`; `clientSecret` es `null` si Stripe ya lo tiene cobrado. Solo para pedidos `pending` (`409 ORDER_NOT_PENDING`) |
 | POST | `/api/payments/:id/confirm` | Consulta el PaymentIntent en Stripe y, si está `succeeded`, marca pago, pedido y ticket como pagados. Devuelve el detalle del pedido (`{ order, items, payment, ticket }`) |
+| POST | `/api/payments/webhook` | Webhook de Stripe (sin JWT). Verifica la firma y aplica la misma transición que `confirm` cuando llega `payment_intent.succeeded` |
 
 - **Un PaymentIntent activo por pedido**: el importe se envía en céntimos, con moneda `eur`, y la clave de idempotencia de Stripe es `pi-<pedido>-<intento>`. Dobles clics y reintentos devuelven el mismo PaymentIntent. Si Stripe lo ha cancelado, se crea uno nuevo con el siguiente número de intento.
 - **Validación antes de confirmar**: `confirm` comprueba el id del PaymentIntent, `metadata.orderId`, el importe y la moneda. Si no coinciden: `409 PAYMENT_INTENT_MISMATCH`. Si el pago no está completado: `402 PAYMENT_NOT_COMPLETED`, sin cambiar nada.
 - **Transaccional e idempotente**: la confirmación se ejecuta en una transacción con actualizaciones condicionales (`status: 'pending'`). Llamarla dos veces o en paralelo deja el pedido pagado una sola vez y con un único ticket. Si el pedido ya está pagado, no vuelve a consultar Stripe.
 - **Errores**: `404 ORDER_NOT_FOUND` si el pedido no existe o no es del usuario, `409 PAYMENT_INTENT_MISSING` si todavía no se ha creado el intento, y `500 PAYMENT_NOT_CONFIGURED` si falta `STRIPE_SECRET_KEY`.
-- **Flujo del frontend**: `intent` → `stripe.confirmCardPayment(clientSecret)` → `confirm`. Si el navegador se cierra después de cobrar, el pedido sigue pendiente; al volver a pagar, `intent` devuelve el PaymentIntent ya cobrado y `confirm` completa el pedido.
-- **Pendiente**: un webhook `payment_intent.succeeded` que llame a la misma lógica de confirmación.
-- **Tests**: `tests/integration/payments.test.js` sustituye el cliente de Stripe por un stub, así que no llama a la API real.
+- **Flujo del frontend**: `intent` → `stripe.confirmCardPayment(clientSecret)` → `confirm`. `confirm` sigue disponible como camino principal y es idempotente.
+- **Webhook**: `POST /api/payments/webhook` verifica la firma con `STRIPE_WEBHOOK_SECRET` sobre el body crudo (`express.raw`, montado antes del parser JSON global). Firma inválida → `400 WEBHOOK_INVALID_SIGNATURE`; secreto no configurado → `503 WEBHOOK_NOT_CONFIGURED`. Con `payment_intent.succeeded`, localiza el pago por `stripePaymentIntentId`, comprueba id/importe/moneda/metadata y ejecuta **la misma transacción** que `confirm`: pago `paid`, pedido `paid` y ticket `issued`. Los eventos ya aplicados, duplicados o no reconocidos (incluido `payment_intent.payment_failed`) se acusan con `200` y se registran, sin cambiar el pedido.
+- **Recuperación**: si el navegador se cierra justo después de cobrar, el webhook marca el pedido como pagado sin intervención del cliente. Al volver a la factura, el backend ya devuelve el estado `paid`.
+- **Configuración local**: `stripe listen --forward-to localhost:3000/api/payments/webhook` y copiar el `whsec_…` que muestra en `STRIPE_WEBHOOK_SECRET`. En producción, registrar la URL pública del gateway (`https://…/api/payments/webhook`) en el panel de Stripe. El gateway no necesita cambios: reenvía la cabecera `Stripe-Signature`.
+- **Tests**: `tests/integration/payments.test.js` incluye casos de intents, confirmación concurrente y webhook. Sustituye el cliente de Stripe por un stub y firma los eventos con el SDK, así que no llama a la API real. También prueba firma inválida, eventos duplicados, secretos ausentes y coincidencia de importe.
 
 ### Rutas adicionales
 

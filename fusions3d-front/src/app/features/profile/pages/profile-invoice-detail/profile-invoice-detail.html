@@ -52,7 +52,7 @@
           <span class="text-ink-muted">Total</span>
           <span class="font-display text-2xl font-semibold text-brand-light">{{ price(data.order.amount) }}</span>
         </div>
-        @if (!admin && data.order.status === 'pending') {
+        @if (canPay() && data.order.status === 'pending') {
           <button type="button" class="btn btn-primary" (click)="openPayment()">
             Pagar {{ price(data.order.amount) }}
           </button>
@@ -60,7 +60,7 @@
       </aside>
     </div>
 
-    @if (!admin && data.order.status === 'pending') {
+    @if (canPay() && data.order.status === 'pending') {
       <dialog
         #paymentDialog
         class="m-auto w-[min(92vw,28rem)] rounded-2xl border border-line bg-elevated p-0 text-ink shadow-2xl backdrop:bg-black/70"

@@ -1,6 +1,6 @@
 # Fusions3D AI
 
-Microservicio sin estado que usa Grok a través de OpenRouter. No tiene base de datos: cada petición contiene todos los datos necesarios. Solo lo debe llamar el backend principal (`fusions3d-back`).
+Microservicio sin estado que usa modelos a través de OpenRouter. No tiene base de datos: cada petición contiene todos los datos necesarios. Solo lo debe llamar el backend principal (`fusions3d-back`) mediante `X-Internal-Api-Key`.
 
 ## Puesta en marcha
 
@@ -47,9 +47,21 @@ curl -X POST http://localhost:3001/ai/v1/prints/describe \
 
 ## Variables de entorno
 
-Ver `.env.example`. `OPENROUTER_MODELS` es una lista de modelos gratuitos (sufijo `:free`) separados por comas. El servicio prueba el primero y, si falla o devuelve un formato incorrecto, pasa al siguiente. Los modelos gratuitos tienen límites de uso y su disponibilidad cambia; consulta `https://openrouter.ai/models?max_price=0` para ver la lista actual.
+Ver `.env.example`. `AI_SERVICE_KEY` debe ser la misma clave que `fusions3d-back` envía desde `AI_SERVICE_KEY`; el servicio falla al arrancar si falta esa clave o `OPENROUTER_API_KEY`. `OPENROUTER_MODELS` es una lista de modelos gratuitos (sufijo `:free`) separados por comas. El servicio prueba el primero y, si falla o devuelve un formato incorrecto, pasa al siguiente. Los modelos gratuitos tienen límites de uso y su disponibilidad cambia; consulta `https://openrouter.ai/models?max_price=0` para ver la lista actual.
 
-Los modelos gratuitos pueden registrar o usar los prompts según sus condiciones. Como este servicio solo recibe datos de catálogo, no datos personales, pero conviene tenerlo en cuenta.
+Los modelos gratuitos pueden registrar o usar los prompts según sus condiciones. Como este servicio solo recibe datos de catálogo y comentarios públicos, conviene revisar la política del proveedor antes de desplegarlo.
+
+### Variables relevantes
+
+| Variable | Uso |
+|---|---|
+| `PORT` | Puerto del servicio; por defecto `3001` |
+| `AI_SERVICE_KEY` | Clave compartida con el backend principal |
+| `OPENROUTER_API_KEY` | Credencial del proveedor OpenRouter |
+| `OPENROUTER_BASE_URL` | Base API; por defecto `https://openrouter.ai/api/v1` |
+| `OPENROUTER_MODELS` | Fallback de modelos separados por comas |
+| `OPENROUTER_REFERER` | Referente enviado a OpenRouter |
+| `AI_REQUEST_TIMEOUT_MS` | Timeout de cada llamada; por defecto `30000` ms |
 
 ## Tests
 

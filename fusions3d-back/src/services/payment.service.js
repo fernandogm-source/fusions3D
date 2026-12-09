@@ -80,17 +80,60 @@ class PaymentService {
       throw new AppError('El pago no se ha completado', 402, 'PAYMENT_NOT_COMPLETED');
     }
 
-    await withTransaction(async (session) => {
-      const paid = await repository.markPaymentPaid(order._id, session);
-      if (!paid) {
-        return;
-      }
-
-      await repository.markOrderPaid(order._id, session);
-      await repository.issueTicket(order._id, session);
-    });
+    await this.settle(order._id);
 
     return checkoutService.getOrder(userId, orderId);
+  }
+
+  /**
+   * Transición de pago a pedido pagado. La usan tanto `confirm` como el webhook.
+   * Las tres actualizaciones son condicionales (`status: 'pending'`), así que repetirla
+   * no duplica nada y además repara estados parciales.
+   */
+  async settle(orderId) {
+    await withTransaction(async (session) => {
+      await repository.markPaymentPaid(orderId, session);
+      await repository.markOrderPaid(orderId, session);
+      await repository.issueTicket(orderId, session);
+    });
+  }
+
+  /**
+   * Cobra confirmado por Stripe vía webhook. La firma del evento ya autentica el cobro,
+   * pero se comprueba que el PaymentIntent pertenece al pedido y coincide en importe y divisa.
+   * Devuelve un motivo cuando ignora el evento, para que el controlador pueda registrarlo.
+   */
+  async settleFromWebhook(intent) {
+    if (!intent?.id) {
+      return { ignored: 'PAYMENT_INTENT_UNKNOWN' };
+    }
+
+    const payment = await repository.findPaymentByIntentId(intent.id);
+    if (!payment) {
+      return { ignored: 'PAYMENT_INTENT_UNKNOWN' };
+    }
+
+    const order = await repository.findOrderById(payment.orderId);
+    if (!order) {
+      return { ignored: 'ORDER_NOT_FOUND' };
+    }
+
+    if (order.status === 'paid') {
+      return { ignored: 'ALREADY_PAID' };
+    }
+
+    if (intent.status !== 'succeeded') {
+      return { ignored: 'PAYMENT_NOT_COMPLETED' };
+    }
+
+    try {
+      this.assertIntentMatches(intent, order, payment);
+    } catch {
+      return { ignored: 'PAYMENT_INTENT_MISMATCH' };
+    }
+
+    await this.settle(order._id);
+    return { settled: true };
   }
 
   async findPendingOrder(userId, orderId) {

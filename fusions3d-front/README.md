@@ -32,10 +32,10 @@ La URL base se configura en `src/environments/`:
 
 | Archivo | Uso | Valor actual |
 |---|---|---|
-| `environment.development.ts` | Desarrollo | `http://localhost:3000/api` |
-| `environment.ts` | Build de producción | `http://localhost:3000/api` (placeholder local) |
+| `environment.development.ts` | Desarrollo | `http://localhost:4000/api` |
+| `environment.ts` | Build de producción | `http://localhost:4000/api` (placeholder local) |
 
-**Antes de desplegar**, cambia `apiUrl` en `environment.ts` por la URL real del backend. El backend también debe permitir el origen del frontend mediante `CORS_ORIGIN`.
+**Antes de desplegar**, cambia `apiUrl` en `environment.ts` por la URL pública HTTPS del gateway. El backend también debe permitir el origen del frontend mediante `CORS_ORIGIN`. El gateway reenvía `/api/*` al backend y conserva la firma del webhook. La clave publicable de Stripe debe pertenecer al mismo modo (`test`/`live`) que `STRIPE_SECRET_KEY` del backend.
 
 `stripePublishableKey` (en ambos archivos de entorno) debe contener la clave publicable de Stripe: `pk_test_…` en desarrollo. Sin ella, el modal de pago no puede cobrar.
 
@@ -61,7 +61,7 @@ El carrito y el checkout (`features/cart/`) necesitan sesión:
 - En `/carrito`, "Finalizar compra" llama a `CheckoutService.checkout()` con una `Idempotency-Key` que se genera en el primer intento y se reutiliza en los reintentos hasta que el checkout termina con éxito. Así, un reintento tras un fallo de red no puede crear un segundo pedido. El backend crea el pedido pendiente y vacía el carrito. Al terminar, recarga el carrito y navega a `/perfil/facturas/:id?pagar=1`. Mientras la petición está en curso, el botón se deshabilita. Si falla (por ejemplo, con un pedido pendiente ya existente), muestra el error debajo del botón.
 - `CheckoutService` (`core/services/checkout.service.ts`) llama a `/checkout`, `/checkout/orders` y `/checkout/orders/:id`.
 - Las facturas las muestran `features/profile/pages/profile-invoices/` (listado paginado con `?page=`) y `features/profile/pages/profile-invoice-detail/` (detalle del pedido). Las imágenes de las líneas usan la portada de la impresión y, si no tiene, un placeholder.
-- Pago de pedidos pendientes: en el detalle de factura, el botón "Pagar" abre un `<dialog>` con los campos de tarjeta de Stripe Elements (número, caducidad y CVC, sin código postal). Con `?pagar=1` el modal se abre solo al cargar. El flujo es `PaymentService.createIntent()` → `stripe.confirmCardPayment(clientSecret)` → `PaymentService.confirm()`. El estado lo decide el backend: al confirmarse, el carrito se refresca (`CartStore.load()`), el modal se cierra y aparece el aviso `showSuccessDialog()`. Una única instancia de Stripe (`loadStripe`) se comparte entre los campos y la confirmación, porque Stripe rechaza usar dos distintas.
+- Pago de pedidos pendientes: solo las cuentas con rol `USER` pueden ver el botón "Pagar" y abrir el `<dialog>` con los campos de tarjeta de Stripe Elements (número, caducidad y CVC, sin código postal). Los pedidos abiertos por ADMIN se muestran en modo solo lectura y no ofrecen pago. Con `?pagar=1`, el modal se abre automáticamente al cargar solo si la cuenta puede pagar. El flujo es `PaymentService.createIntent()` → `stripe.confirmCardPayment(clientSecret)` → `PaymentService.confirm()`. El estado lo decide el backend y el webhook firmado `payment_intent.succeeded` puede completar el pedido aunque el navegador se cierre después de cobrar. Al confirmarse, el carrito se refresca (`CartStore.load()`), el modal se cierra y aparece el aviso `showSuccessDialog()`. Una única instancia de Stripe (`loadStripe`) se comparte entre los campos y la confirmación.
 - `PaymentService` (`core/services/payment.service.ts`) llama a `/payments/:id/intent` y `/payments/:id/confirm`.
 
 Las valoraciones de la tienda se muestran en el detalle de impresión (`/shop/:slug`):
@@ -152,7 +152,7 @@ En el panel, la cabecera sustituye a la antigua topbar. En móvil no hay botón 
 | Perfil | `/perfil` | Dentro del layout de tienda, con la cabecera compartida |
 | Mis likes | `/perfil/likes` | Variantes marcadas con me gusta, paginadas |
 | Mis facturas | `/perfil/facturas` | Pedidos del usuario con su código y total, paginados |
-| Detalle de factura | `/perfil/facturas/:id` | Líneas con portada, nombre y color, total, pago y ticket. Los pedidos pendientes se pagan desde aquí (`?pagar=1` abre el modal al cargar) |
+| Detalle de factura | `/perfil/facturas/:id` | Líneas con portada, nombre y color, total, pago y ticket. Los pedidos pendientes creados por una cuenta `USER` se pagan desde aquí (`?pagar=1` abre el modal al cargar); ADMIN queda en modo solo lectura |
 | Carrito | `/carrito` | Líneas con portada, cantidades y total, con el botón "Finalizar compra" que crea el pedido y abre su pago. Requiere sesión |
 
 ### Panel de administración (solo ADMIN)
@@ -206,7 +206,7 @@ Base URL: `${environment.apiUrl}`. Recursos:
 | Mis likes | `/profiles/likes` (`ProfileLikesService`) |
 | Carrito | `/cart` (`CartService`, `CartStore`) |
 | Checkout y facturas | `/checkout`, `/checkout/orders`, `/checkout/orders/:id` (`CheckoutService`) |
-| Pagos de pedidos | `/payments/:id/intent`, `/payments/:id/confirm` (`PaymentService`) |
+| Pagos de pedidos (solo USER) | `/payments/:id/intent`, `/payments/:id/confirm` (`PaymentService`) |
 | Valoraciones de la tienda | `/shop/prints/:slug/reviews`, `/reviews/summary`, `/reviews/ai-summary`, `/reviews/me` (`PrintReviewsService`) |
 | Comentarios (panel) | `/reviews`, `/reviews/prints`, `/reviews/prints/:printId/sentiment` (`AdminReviewsService`) |
 | Pedidos (panel) | `/orders?userId=`, `/orders/:id` (`AdminOrdersService`); búsqueda de usuarios con `/users?search=` (`UsersService`) |

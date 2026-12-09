@@ -3,9 +3,14 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const mongoose = require('mongoose');
 const { MongoMemoryReplSet } = require('mongodb-memory-server');
+const Stripe = require('stripe');
 
 process.env.JWT_SECRET ??= 'test-access-secret-with-at-least-32-bytes!!';
 process.env.JWT_REFRESH_SECRET ??= 'test-refresh-secret-with-at-least-32-bytes!';
+process.env.STRIPE_SECRET_KEY ??= 'sk_test_only_for_webhook_signature_tests';
+process.env.STRIPE_WEBHOOK_SECRET ??= 'whsec_only_for_webhook_signature_tests';
+
+const stripeSigner = new Stripe(process.env.STRIPE_SECRET_KEY);
 
 const app = require('../../src/app');
 const stripeClient = require('../../src/clients/stripe.client');
@@ -131,6 +136,34 @@ async function createPendingOrder(accessToken = tokenAna, quantity = 2) {
 
 function markSucceeded(paymentIntentId) {
   stripeIntents.get(paymentIntentId).status = 'succeeded';
+}
+
+function webhookEvent(type, intent) {
+  return {
+    id: `evt_${randomUUID().replace(/-/g, '')}`,
+    object: 'event',
+    type,
+    data: { object: intent }
+  };
+}
+
+async function sendWebhook(event, { secret = process.env.STRIPE_WEBHOOK_SECRET, signature } = {}) {
+  const payload = JSON.stringify(event);
+  const headers = { 'Content-Type': 'application/json' };
+
+  if (signature !== undefined) {
+    headers['Stripe-Signature'] = signature;
+  } else if (secret) {
+    headers['Stripe-Signature'] = stripeSigner.webhooks.generateTestHeaderString({ payload, secret });
+  }
+
+  const response = await fetch(`${baseUrl}/api/payments/webhook`, {
+    method: 'POST',
+    headers,
+    body: payload
+  });
+
+  return { status: response.status, body: await response.json() };
 }
 
 before(async () => {
@@ -370,4 +403,119 @@ test('10 confirmaciones concurrentes dejan el pedido pagado una sola vez', async
   assert.ok(responses.every((response) => response.status === 200));
   assert.equal(await Ticket.countDocuments({ orderId: order.id, status: 'issued' }), 1);
   assert.equal(await Payment.countDocuments({ orderId: order.id, status: 'paid' }), 1);
+});
+
+test('el webhook de pago completado marca pedido, pago y ticket sin llamar a confirm', async () => {
+  await resetData();
+  const order = await createPendingOrder(tokenAna, 2);
+  const intent = await request('POST', `/api/payments/${order.id}/intent`, tokenAna);
+  const stored = stripeIntents.get(intent.body.data.paymentIntentId);
+  markSucceeded(stored.id);
+
+  const { status, body } = await sendWebhook(webhookEvent('payment_intent.succeeded', stored));
+
+  assert.equal(status, 200);
+  assert.equal(body.data.received, true);
+  assert.equal(body.data.settled, true);
+  assert.equal((await Order.findById(order.id).lean()).status, 'paid');
+  assert.equal((await Payment.findOne({ orderId: order.id }).lean()).status, 'paid');
+  assert.equal((await Ticket.findOne({ orderId: order.id }).lean()).status, 'issued');
+});
+
+test('una firma inválida devuelve 400 y no cambia el pedido', async () => {
+  await resetData();
+  const order = await createPendingOrder(tokenAna, 1);
+  const intent = await request('POST', `/api/payments/${order.id}/intent`, tokenAna);
+  const stored = stripeIntents.get(intent.body.data.paymentIntentId);
+  markSucceeded(stored.id);
+
+  const { status, body } = await sendWebhook(webhookEvent('payment_intent.succeeded', stored), {
+    signature: `t=1,v1=${'0'.repeat(64)}`
+  });
+
+  assert.equal(status, 400);
+  assert.equal(body.error.code, 'WEBHOOK_INVALID_SIGNATURE');
+  assert.equal((await Order.findById(order.id).lean()).status, 'pending');
+  assert.equal((await Payment.findOne({ orderId: order.id }).lean()).status, 'pending');
+});
+
+test('entregar dos veces el webhook y confirmar después no duplica nada', async () => {
+  await resetData();
+  const order = await createPendingOrder(tokenAna, 1);
+  const intent = await request('POST', `/api/payments/${order.id}/intent`, tokenAna);
+  const stored = stripeIntents.get(intent.body.data.paymentIntentId);
+  markSucceeded(stored.id);
+  const event = webhookEvent('payment_intent.succeeded', stored);
+
+  const first = await sendWebhook(event);
+  const second = await sendWebhook(event);
+  const confirm = await request('POST', `/api/payments/${order.id}/confirm`, tokenAna);
+
+  assert.equal(first.status, 200);
+  assert.equal(second.status, 200);
+  assert.equal(second.body.data.ignored, 'ALREADY_PAID');
+  assert.equal(confirm.status, 200);
+  assert.equal(confirm.body.data.order.status, 'paid');
+  assert.equal(await Ticket.countDocuments({ orderId: order.id, status: 'issued' }), 1);
+});
+
+test('un PaymentIntent desconocido o un evento no manejado se ignoran sin tocar el pedido', async () => {
+  await resetData();
+  const order = await createPendingOrder(tokenAna, 1);
+  const intent = await request('POST', `/api/payments/${order.id}/intent`, tokenAna);
+  const stored = stripeIntents.get(intent.body.data.paymentIntentId);
+  markSucceeded(stored.id);
+
+  const unknown = await sendWebhook(webhookEvent('payment_intent.succeeded', {
+    id: 'pi_unknown',
+    status: 'succeeded',
+    amount: stored.amount,
+    currency: stored.currency,
+    metadata: stored.metadata
+  }));
+  const failed = await sendWebhook(webhookEvent('payment_intent.payment_failed', stored));
+
+  assert.equal(unknown.status, 200);
+  assert.equal(unknown.body.data.ignored, 'PAYMENT_INTENT_UNKNOWN');
+  assert.equal(failed.status, 200);
+  assert.equal(failed.body.data.ignored, 'EVENT_NOT_HANDLED');
+  assert.equal((await Order.findById(order.id).lean()).status, 'pending');
+});
+
+test('un webhook con importe distinto se ignora y no marca el pedido como pagado', async () => {
+  await resetData();
+  const order = await createPendingOrder(tokenAna, 1);
+  const intent = await request('POST', `/api/payments/${order.id}/intent`, tokenAna);
+  const stored = stripeIntents.get(intent.body.data.paymentIntentId);
+  markSucceeded(stored.id);
+
+  const { status, body } = await sendWebhook(webhookEvent('payment_intent.succeeded', {
+    ...stored,
+    amount: 1
+  }));
+
+  assert.equal(status, 200);
+  assert.equal(body.data.ignored, 'PAYMENT_INTENT_MISMATCH');
+  assert.equal((await Order.findById(order.id).lean()).status, 'pending');
+});
+
+test('sin STRIPE_WEBHOOK_SECRET el webhook devuelve 503', async () => {
+  await resetData();
+  const order = await createPendingOrder(tokenAna, 1);
+  const intent = await request('POST', `/api/payments/${order.id}/intent`, tokenAna);
+  const stored = stripeIntents.get(intent.body.data.paymentIntentId);
+  markSucceeded(stored.id);
+  const event = webhookEvent('payment_intent.succeeded', stored);
+  const secret = process.env.STRIPE_WEBHOOK_SECRET;
+
+  delete process.env.STRIPE_WEBHOOK_SECRET;
+  try {
+    const { status, body } = await sendWebhook(event, { secret: null });
+
+    assert.equal(status, 503);
+    assert.equal(body.error.code, 'WEBHOOK_NOT_CONFIGURED');
+    assert.equal((await Order.findById(order.id).lean()).status, 'pending');
+  } finally {
+    process.env.STRIPE_WEBHOOK_SECRET = secret;
+  }
 });

@@ -11,7 +11,7 @@ API Gateway de Fusions3D. Recibe todas las peticiones del frontend en el puerto 
 
 El microservicio de IA (`fusions3d-ai`) no pasa por el gateway: lo llama solo el backend.
 
-Las rutas no reconocidas responden `404` con `ROUTE_NOT_FOUND`. Si un servicio no responde, el gateway responde `502` con `SERVICE_UNAVAILABLE`.
+Las rutas no reconocidas responden `404` con `ROUTE_NOT_FOUND`. Si un servicio no responde, el gateway responde `502` con `SERVICE_UNAVAILABLE`. El endpoint público de Stripe `/api/payments/webhook` se reenvía al backend sin transformarlo: conserva el body, `Content-Type`, `Stripe-Signature` y el resto necesario para verificar la firma.
 
 ## Configuración
 
@@ -45,3 +45,5 @@ Orden de arranque: backend (`fusions3d-back`, puerto 3000) y después el gateway
 - Las cookies de sesión (`fusions3d_access`, `fusions3d_refresh`) se reenvían sin cambios porque el gateway no altera los paths.
 - El gateway añade las cabeceras `X-Forwarded-For`, `X-Forwarded-Host` y `X-Forwarded-Proto`. Si hay un proxy delante, define `TRUST_PROXY`.
 - CORS se gestiona en el gateway con `CORS_ORIGIN` y credenciales.
+- Para Stripe, no pongas `/api/payments/webhook` detrás de autenticación JWT; la firma del webhook la valida el backend con `STRIPE_WEBHOOK_SECRET`. En Stripe usa como endpoint la URL pública del gateway: `https://<dominio>/api/payments/webhook`.
+- El gateway no recibe ni muestra datos de tarjeta: Stripe Elements se comunica con Stripe y solo envía el resultado mediante el PaymentIntent.

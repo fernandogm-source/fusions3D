@@ -23,6 +23,28 @@ class StripeClient {
   async retrievePaymentIntent(paymentIntentId) {
     return getStripe().paymentIntents.retrieve(paymentIntentId);
   }
+
+  getWebhookSecret() {
+    const secret = process.env.STRIPE_WEBHOOK_SECRET;
+
+    if (!secret) {
+      throw new AppError('Webhook de Stripe no está configurado', 503, 'WEBHOOK_NOT_CONFIGURED');
+    }
+
+    return secret;
+  }
+
+  /** Verifica la firma sobre el body crudo. El SDK descarta firmas con timestamp antiguo. */
+  constructEvent(payload, signature) {
+    const secret = this.getWebhookSecret();
+    const client = getStripe();
+
+    try {
+      return client.webhooks.constructEvent(payload, signature, secret);
+    } catch {
+      throw new AppError('Firma del webhook no válida', 400, 'WEBHOOK_INVALID_SIGNATURE');
+    }
+  }
 }
 
 module.exports = new StripeClient();

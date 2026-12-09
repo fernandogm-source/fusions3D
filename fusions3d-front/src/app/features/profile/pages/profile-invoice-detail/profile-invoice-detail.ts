@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { afterNextRender, Component, DestroyRef, ElementRef, inject, Injector, signal, viewChild } from '@angular/core';
+import { afterNextRender, Component, computed, DestroyRef, ElementRef, inject, Injector, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
   loadStripe,
@@ -14,6 +14,7 @@ import { CheckoutOrderDetail, CheckoutOrderItem } from '../../../../core/models/
 import { AdminOrdersService } from '../../../../core/services/admin-orders.service';
 import { CheckoutService } from '../../../../core/services/checkout.service';
 import { PaymentService } from '../../../../core/services/payment.service';
+import { AuthStore } from '../../../../core/store/auth.store';
 import { CartStore } from '../../../../core/store/cart.store';
 import { ErrorState } from '../../../../shared/components/error-state/error-state';
 import { PageHeader } from '../../../../shared/components/page-header/page-header';
@@ -48,6 +49,7 @@ export class ProfileInvoiceDetailPage {
   private readonly service = inject(CheckoutService);
   private readonly adminService = inject(AdminOrdersService);
   private readonly paymentService = inject(PaymentService);
+  private readonly auth = inject(AuthStore);
   private readonly cartStore = inject(CartStore);
   private readonly injector = inject(Injector);
   private readonly cardNumberHost = viewChild<ElementRef<HTMLDivElement>>('cardNumberHost');
@@ -62,6 +64,9 @@ export class ProfileInvoiceDetailPage {
   private autoOpenPayment = this.route.snapshot.queryParamMap.get('pagar') === '1';
 
   protected readonly admin = this.route.snapshot.data['admin'] === true;
+
+  /** Solo puede pagar un cliente con rol USER: el panel y los ADMIN son de solo lectura. */
+  protected readonly canPay = computed(() => !this.admin && !this.auth.isAdmin());
   protected readonly backLink = this.admin
     ? ['/admin/orders/users', this.route.snapshot.paramMap.get('userId') ?? '']
     : '/perfil/facturas';
@@ -144,7 +149,7 @@ export class ProfileInvoiceDetailPage {
       const data = this.admin ? await this.adminService.getOrder(id) : await this.service.getOrder(id);
       this.invoice.set(data);
 
-      if (this.autoOpenPayment && data.order.status === 'pending' && !this.admin) {
+      if (this.autoOpenPayment && data.order.status === 'pending' && this.canPay()) {
         this.autoOpenPayment = false;
         afterNextRender(() => this.openPayment(), { injector: this.injector });
       }

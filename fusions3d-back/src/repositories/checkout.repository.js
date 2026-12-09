@@ -74,6 +74,10 @@ class CheckoutRepository {
     return Payment.findOne({ orderId }).lean();
   }
 
+  async findPaymentByIntentId(paymentIntentId) {
+    return Payment.findOne({ stripePaymentIntentId: paymentIntentId }).lean();
+  }
+
   async findTicketByOrder(orderId) {
     return Ticket.findOne({ orderId }).lean();
   }

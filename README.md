@@ -21,7 +21,7 @@ Aplicación full-stack para gestionar un catálogo de piezas impresas en 3D. El 
 - Valoraciones y comentarios: en el detalle de cada impresión, los clientes con sesión valoran una variante con 1 a 5 estrellas y escriben un comentario (uno por variante). Pueden editar o borrar el suyo. La tienda muestra la media y el número de valoraciones de cada variante, el reparto de estrellas con filtros y la lista de comentarios. Cada alta, edición o borrado recalcula la media de la variante.
 - Carrito por usuario (`/carrito`): añadir variantes, cambiar cantidades y eliminar líneas. Los precios y el total se calculan siempre en el backend con el precio actual de cada variante. Las mutaciones son idempotentes y tienen control de versión para no pisar cambios hechos en otra pestaña.
 - Checkout desde el carrito (`/carrito`): "Finalizar compra" crea un pedido pendiente con un código único (`F3D-XXXXXXXX`), con su pago y su ticket también pendientes, y vacía el carrito. Solo puede haber un pedido pendiente por usuario. Después lleva a la factura del pedido y abre el modal de pago.
-- Pago con tarjeta con Stripe (solo rol `USER`): el modal de una factura pendiente crea un PaymentIntent en el backend, cobra con Stripe.js (número, caducidad y CVC, sin código postal) y confirma el pago en el backend. Solo el backend marca el pedido como pagado y emite el ticket; Stripe no decide estados. Repetir o reintentar un pago no genera cobros duplicados.
+- Pago con tarjeta con Stripe (solo rol `USER`): el modal de una factura pendiente crea un PaymentIntent en el backend, cobra con Stripe.js (número, caducidad y CVC, sin código postal) y confirma el pago en el backend. Solo el backend marca el pedido como pagado y emite el ticket; Stripe no decide estados. Repetir o reintentar un pago no genera cobros duplicados. Un webhook verificado de `payment_intent.succeeded` aplica la misma transición, así que cobrar y cerrar el navegador no deja el pedido pendiente. Los ADMIN ven las facturas en modo solo lectura: no se les muestra el botón de pago.
 - Mis facturas (`/perfil/facturas`): lista de pedidos del usuario con su código y total. Cada pedido tiene su detalle (`/perfil/facturas/:id`) con la portada, el nombre y el color de cada variante, el importe, el estado del pago y del ticket.
 - Resumen con IA: la tienda muestra un resumen en lenguaje natural de la opinión de los clientes sobre una impresión, generado por el servicio de IA y guardado en caché hasta que cambien sus comentarios.
 - Panel de comentarios (`/admin/reviews`, solo ADMIN): lista las impresiones con comentarios, con buscador por nombre, paginación y orden por nombre, media o número de comentarios (de mayor a menor y de menor a mayor). Desde ahí se abre cada impresión para filtrar, borrar comentarios y consultar el análisis de sentimiento (porcentajes de positivos, neutros y negativos y un resumen generado con IA).
@@ -72,7 +72,7 @@ JWT_REFRESH_EXPIRES_IN=7d
 
 Para generar una clave: `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`. Usa una distinta para `JWT_SECRET` y para `JWT_REFRESH_SECRET`. Si la API está detrás de un proxy, define `TRUST_PROXY`.
 
-Para los pagos, añade `STRIPE_SECRET_KEY` con la clave secreta de prueba de Stripe (`sk_test_…`) y configura `stripePublishableKey` (`pk_test_…`) en el frontend. Detalles en el [README del backend](./fusions3d-back/README.md#pagos-con-stripe).
+Para los pagos, añade `STRIPE_SECRET_KEY` con la clave secreta de prueba de Stripe (`sk_test_…`) y configura `stripePublishableKey` (`pk_test_…`) en el frontend. Para el webhook, añade `STRIPE_WEBHOOK_SECRET` con el `whsec_…` local (obtenido con `stripe listen --forward-to localhost:3000/api/payments/webhook`) o el secreto del endpoint configurado en Stripe. Sin esa clave el webhook responde `503`, pero el pago desde el navegador sigue funcionando. Detalles en el [README del backend](./fusions3d-back/README.md#pagos-con-stripe).
 
 ```bash
 npm run dev
@@ -160,6 +160,7 @@ Todos los recursos están bajo `/api`; la tabla completa está en el [README del
 | Carrito | `/api/cart` |
 | Checkout y pedidos | `/api/checkout` |
 | Pagos de pedidos con Stripe (solo USER) | `/api/payments/:id/intent` y `/api/payments/:id/confirm` |
+| Webhook de Stripe (sin JWT, firma verificada) | `/api/payments/webhook` |
 | Pedidos de cualquier usuario (ADMIN) | `/api/orders` (`?userId=`, `code`, `from`, `to`, `page`, `limit`) y `/api/orders/:id` |
 | Valoraciones y comentarios de una impresión | `/api/shop/prints/:slug/reviews` |
 | Resumen de valoraciones con IA | `/api/shop/prints/:slug/reviews/ai-summary` |
@@ -186,7 +187,7 @@ El archivo `fusions3d-front/src/environments/environment.ts` todavía apunta a `
 ## Limitaciones conocidas
 
 - No hay subida de archivos ni endpoints independientes para imágenes; las URLs de imágenes de impresiones se gestionan al crear o actualizar la impresión.
-- No hay webhook de Stripe: si el navegador se cierra justo después de cobrar, el pedido sigue pendiente hasta que el usuario vuelva a pagarlo desde su factura. No hay cancelaciones, reembolsos, envíos ni envío de facturas por correo, y las facturas no se generan como PDF.
+- Stripe confirma los cobros con `payment_intent.succeeded` en `/api/payments/webhook`, así que el pedido se marca como pagado aunque el navegador se cierre justo después de cobrar. No hay cancelaciones, reembolsos, envíos ni envío de facturas por correo, y las facturas no se generan como PDF.
 - Al hacer checkout se vacía todo el carrito, también las líneas de variantes que ya no son visibles en la tienda. Esas líneas no se cobran, pero se pierden.
 - El backend tiene tests unitarios e integración con `npm test`, pero la cobertura es parcial (sobre todo shop, búsqueda, slugs y query builder).
 - La topbar antigua del panel (`layouts/main-layout/topbar`) ya no se usa y está pendiente de eliminar. En móvil el panel no tiene botón de menú, así que el sidebar solo se ve en escritorio.

@@ -20,6 +20,7 @@ const cartRoutes = require('./routes/cart.routes');
 const checkoutRoutes = require('./routes/checkout.routes');
 const orderRoutes = require('./routes/order.routes');
 const paymentRoutes = require('./routes/payment.routes');
+const stripeWebhookRoutes = require('./routes/stripe-webhook.routes');
 const { _auth } = require('./middlewares/auth.middleware');
 const { _admin } = require('./middlewares/admin.middleware');
 const { validateJwtConfig } = require('./utils/jwt.util');
@@ -42,6 +43,9 @@ app.use(cors({
   allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key', 'If-Match'],
   credentials: true
 }));
+
+// Antes del parser JSON global: Stripe firma el body crudo.
+app.use('/api/payments/webhook', stripeWebhookRoutes);
 
 app.use(express.json());
 app.use(cookieParser());

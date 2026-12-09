@@ -431,6 +431,8 @@ POST {{baseUrl}}/api/payments/<ORDER_ID>/confirm
 
 El detalle devuelve `order`, `items` (con `printName`, `color`, `cover`, `price`, `quantity` y `totalPrice`), `payment` y `ticket`. Un pedido de otro usuario responde `404 ORDER_NOT_FOUND`.
 
+El webhook no se llama desde Postman: Stripe lo invoca con `POST {{baseUrl}}/api/payments/webhook`, `Content-Type: application/json` y la cabecera `Stripe-Signature`, calculada con `STRIPE_WEBHOOK_SECRET`. Requiere el body crudo; una petición sin firma válida responde `400 WEBHOOK_INVALID_SIGNATURE`. Para probarlo en local: `stripe listen --forward-to localhost:3000/api/payments/webhook`.
+
 ## Respuestas y errores
 
 Éxito:
