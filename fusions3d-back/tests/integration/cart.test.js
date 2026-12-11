@@ -25,6 +25,7 @@ let mongod;
 let server;
 let baseUrl;
 let token;
+let adminToken;
 let variantA;
 let variantB;
 let hiddenVariant;
@@ -55,8 +56,11 @@ async function seed() {
     { entityType: 'Print', entityId: soporte._id, imageUrl: 'https://img.test/portada.jpg', altText: 'Portada', position: 0, isCover: true, status: 'published', isActive: true }
   ]);
 
-  const role = await Role.create({ name: 'customer' });
+  const role = await Role.create({ name: 'USER' });
   const user = await User.create({ email: 'ana@test.com', username: 'ana', passwordHash: 'hash', role: role._id });
+  const adminRole = await Role.create({ name: 'ADMIN' });
+  const admin = await User.create({ email: 'admin@test.com', username: 'admin', passwordHash: 'hash', role: adminRole._id });
+  adminToken = signAccessToken(admin._id, adminRole._id).token;
 
   token = signAccessToken(user._id, role._id).token;
 }
@@ -104,6 +108,16 @@ test('consultar el carrito sin sesión devuelve 401', async () => {
 
   assert.equal(status, 401);
   assert.equal(body.error.code, 'AUTHENTICATION_REQUIRED');
+});
+
+test('un admin no puede usar el carrito', async () => {
+  const read = await request('GET', '/', adminToken);
+  const add = await request('POST', '/items', adminToken, { variantId: String(variantA._id) });
+
+  assert.equal(read.status, 403);
+  assert.equal(read.body.error.code, 'FORBIDDEN');
+  assert.equal(add.status, 403);
+  assert.equal(await CartItem.countDocuments({}), 0);
 });
 
 test('añadir una variante con id inválido devuelve 400', async () => {

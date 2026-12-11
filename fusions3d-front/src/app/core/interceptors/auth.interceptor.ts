@@ -15,7 +15,16 @@ let pendingRenewal: Promise<void> | null = null;
 
 function renewSession(authService: AuthService): Promise<void> {
   pendingRenewal ??= firstValueFrom(authService.refresh())
-    .then(() => undefined)
+    .then(
+      () => undefined,
+      (error: unknown) => {
+        // Otra pestaña acaba de renovar con el mismo token: sus cookies nuevas ya están puestas.
+        if (error instanceof HttpErrorResponse && getErrorCode(error) === 'REFRESH_TOKEN_ROTATED') {
+          return undefined;
+        }
+        throw error;
+      },
+    )
     .finally(() => {
       pendingRenewal = null;
     });
@@ -28,7 +37,8 @@ function getErrorCode(error: HttpErrorResponse): string | undefined {
 
 /**
  * Envía la cookie de sesión en las peticiones a la API y gestiona los 401:
- * - ACCESS_TOKEN_EXPIRED: pide /auth/refresh y reintenta la petición original.
+ * - ACCESS_TOKEN_EXPIRED: pide /auth/refresh y reintenta la petición original
+ *   (también si otra pestaña ganó la renovación: REFRESH_TOKEN_ROTATED).
  * - SESSION_EXPIRED (o no se puede renovar): pide /auth/logout y lleva al login con aviso.
  * - AUTHENTICATION_REQUIRED: visitante sin sesión; solo limpia el estado local.
  */

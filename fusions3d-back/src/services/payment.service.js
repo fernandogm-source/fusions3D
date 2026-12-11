@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const repository = require('../repositories/checkout.repository');
 const checkoutService = require('./checkout.service');
 const stripeClient = require('../clients/stripe.client');
@@ -45,11 +46,14 @@ class PaymentService {
       idempotencyKey
     );
 
-    await repository.saveIntent(order._id, {
+    const saved = await repository.saveIntent(order._id, {
       stripePaymentIntentId: intent.id,
       idempotencyKey,
       intentAttempts: attempt
     });
+    if (!saved) {
+      throw new AppError('El pedido no está pendiente de pago', 409, 'ORDER_NOT_PENDING');
+    }
 
     return toIntentResponse(intent);
   }
@@ -68,6 +72,10 @@ class PaymentService {
       return checkoutService.getOrder(userId, orderId);
     }
 
+    if (order.status === 'cancelled') {
+      throw new AppError('El pedido está cancelado', 409, 'ORDER_CANCELLED');
+    }
+
     const payment = await this.findPayment(order._id);
     if (!payment.stripePaymentIntentId) {
       throw new AppError('El pedido no tiene un intento de pago', 409, 'PAYMENT_INTENT_MISSING');
@@ -80,35 +88,68 @@ class PaymentService {
       throw new AppError('El pago no se ha completado', 402, 'PAYMENT_NOT_COMPLETED');
     }
 
-    await this.settle(order._id);
+    const status = await this.settle(order._id);
+    if (status === 'cancelled') {
+      throw new AppError('El pedido está cancelado', 409, 'ORDER_CANCELLED');
+    }
+    if (status !== 'paid') {
+      throw new AppError('El pedido no está pendiente de pago', 409, 'ORDER_NOT_PENDING');
+    }
 
     return checkoutService.getOrder(userId, orderId);
   }
 
   /**
-   * Transición de pago a pedido pagado. La usan tanto `confirm` como el webhook.
-   * Las tres actualizaciones son condicionales (`status: 'pending'`), así que repetirla
-   * no duplica nada y además repara estados parciales.
+   * Transición de pago a pedido pagado. La usan `confirm`, `cancel` y el webhook.
+   * Primero se marca el pedido (solo si sigue `pending`); pago y ticket solo se tocan si el
+   * pedido ha quedado pagado, así una cancelación concurrente no deja estados mezclados.
+   * Es idempotente y repara estados parciales. Devuelve el estado final del pedido.
    */
   async settle(orderId) {
-    await withTransaction(async (session) => {
+    return withTransaction(async (session) => {
+      const updated = await repository.markOrderPaid(orderId, session);
+      const status = updated
+        ? 'paid'
+        : (await repository.findOrderById(orderId, session))?.status ?? null;
+
+      if (status !== 'paid') {
+        return status;
+      }
+
       await repository.markPaymentPaid(orderId, session);
-      await repository.markOrderPaid(orderId, session);
       await repository.issueTicket(orderId, session);
+      return 'paid';
     });
   }
 
   /**
-   * Cobra confirmado por Stripe vía webhook. La firma del evento ya autentica el cobro,
+   * Punto de entrada del webhook. Recibe un evento ya verificado y devuelve si se ha liquidado
+   * (`settled`) o por qué se ignora (`ignored`), para que el controlador lo registre.
+   */
+  async handleWebhookEvent(event) {
+    if (Boolean(event.livemode) !== stripeClient.isLiveMode()) {
+      return { ignored: 'LIVEMODE_MISMATCH' };
+    }
+
+    if (event.type !== 'payment_intent.succeeded') {
+      return { ignored: 'EVENT_NOT_HANDLED' };
+    }
+
+    return this.settleFromWebhook(event.data?.object);
+  }
+
+  /**
+   * Cobro confirmado por Stripe vía webhook. La firma del evento ya autentica el cobro,
    * pero se comprueba que el PaymentIntent pertenece al pedido y coincide en importe y divisa.
-   * Devuelve un motivo cuando ignora el evento, para que el controlador pueda registrarlo.
+   * Si el cobro no puede asignarse (pedido cancelado o importe distinto) no se toca el pedido:
+   * se devuelve el motivo y el controlador lo registra como error para revisarlo.
    */
   async settleFromWebhook(intent) {
     if (!intent?.id) {
       return { ignored: 'PAYMENT_INTENT_UNKNOWN' };
     }
 
-    const payment = await repository.findPaymentByIntentId(intent.id);
+    const payment = await this.findPaymentForIntent(intent);
     if (!payment) {
       return { ignored: 'PAYMENT_INTENT_UNKNOWN' };
     }
@@ -118,22 +159,99 @@ class PaymentService {
       return { ignored: 'ORDER_NOT_FOUND' };
     }
 
-    if (order.status === 'paid') {
-      return { ignored: 'ALREADY_PAID' };
-    }
-
     if (intent.status !== 'succeeded') {
       return { ignored: 'PAYMENT_NOT_COMPLETED' };
     }
 
-    try {
-      this.assertIntentMatches(intent, order, payment);
-    } catch {
+    if (order.status === 'paid') {
+      return { ignored: 'ALREADY_PAID' };
+    }
+
+    if (order.status === 'cancelled') {
+      return { ignored: 'ORDER_CANCELLED' };
+    }
+
+    if (!this.intentMatches(intent, order, payment)) {
       return { ignored: 'PAYMENT_INTENT_MISMATCH' };
     }
 
-    await this.settle(order._id);
-    return { settled: true };
+    const status = await this.settle(order._id);
+    if (status === 'paid') {
+      return { settled: true };
+    }
+
+    // El pedido se canceló entre la lectura y la transacción.
+    if (status === 'cancelled') {
+      return { ignored: 'ORDER_CANCELLED' };
+    }
+
+    return { ignored: 'ORDER_NOT_PENDING' };
+  }
+
+  /**
+   * Busca el pago de un PaymentIntent. Si no está asociado (p. ej. falló `saveIntent` tras crear
+   * el PI en Stripe), lo recupera con los metadatos que se enviaron al crearlo y lo asocia.
+   */
+  async findPaymentForIntent(intent) {
+    const payment = await repository.findPaymentByIntentId(intent.id);
+    if (payment) return payment;
+
+    const { paymentId, orderId } = intent.metadata ?? {};
+    if (!mongoose.isValidObjectId(paymentId)) return null;
+
+    const candidate = await repository.findPaymentById(paymentId);
+    if (!candidate || String(candidate.orderId) !== orderId) return null;
+
+    // Si el pago ya tiene otro PI, no se reasigna: lo revisa una persona.
+    if (candidate.stripePaymentIntentId) return null;
+
+    return repository.attachIntentIfMissing(candidate._id, intent.id);
+  }
+
+  /**
+   * Cancela un pedido pendiente del usuario. Si existe un PaymentIntent se cancela antes en Stripe,
+   * para que ya no se pueda cobrar. Si Stripe ya lo cobró (el webhook aún no llegó), el pedido se
+   * marca como pagado en lugar de cancelarse.
+   */
+  async cancel(userId, orderId) {
+    const order = await this.findPendingOrder(userId, orderId);
+    const payment = await this.findPayment(order._id);
+
+    if (payment.stripePaymentIntentId) {
+      const intent = await stripeClient.retrievePaymentIntent(payment.stripePaymentIntentId);
+
+      if (intent.status === 'succeeded') {
+        this.assertIntentMatches(intent, order, payment);
+        const status = await this.settle(order._id);
+        if (status !== 'paid') {
+          throw new AppError('El pedido no está pendiente de pago', 409, 'ORDER_NOT_PENDING');
+        }
+        throw new AppError('El pedido ya está pagado y no se puede cancelar', 409, 'ORDER_ALREADY_PAID');
+      }
+
+      if (intent.status === 'processing') {
+        throw new AppError('El pago se está procesando; inténtalo de nuevo en unos minutos', 409, 'PAYMENT_PROCESSING');
+      }
+
+      if (intent.status !== 'canceled') {
+        await stripeClient.cancelPaymentIntent(intent.id);
+      }
+    }
+
+    const cancelled = await withTransaction(async (session) => {
+      const updated = await repository.markOrderCancelled(order._id, session);
+      if (!updated) return null;
+
+      await repository.markPaymentCancelled(order._id, session);
+      await repository.cancelTicket(order._id, session);
+      return updated;
+    });
+
+    if (!cancelled) {
+      throw new AppError('El pedido no está pendiente de pago', 409, 'ORDER_NOT_PENDING');
+    }
+
+    return checkoutService.getOrder(userId, orderId);
   }
 
   async findPendingOrder(userId, orderId) {
@@ -155,14 +273,18 @@ class PaymentService {
     return payment;
   }
 
-  assertIntentMatches(intent, order, payment) {
-    const matches =
+  intentMatches(intent, order, payment) {
+    return (
       intent.id === payment.stripePaymentIntentId &&
       intent.metadata?.orderId === String(order._id) &&
       intent.amount === toCents(order.amount) &&
-      intent.currency === CURRENCY;
+      intent.amount === toCents(payment.amount) &&
+      intent.currency === CURRENCY
+    );
+  }
 
-    if (!matches) {
+  assertIntentMatches(intent, order, payment) {
+    if (!this.intentMatches(intent, order, payment)) {
       throw new AppError('El intento de pago no coincide con el pedido', 409, 'PAYMENT_INTENT_MISMATCH');
     }
   }

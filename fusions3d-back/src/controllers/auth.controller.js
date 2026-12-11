@@ -42,7 +42,10 @@ class AuthController {
       setTokens(res, { accessToken, refreshToken });
       res.status(200).json({ success: true, data });
     } catch (error) {
-      clearSessionCookies(res);
+      // Si otra petición acaba de renovar, sus cookies nuevas son válidas: no hay que borrarlas.
+      if (error.code !== 'REFRESH_TOKEN_ROTATED') {
+        clearSessionCookies(res);
+      }
       next(error);
     }
   }

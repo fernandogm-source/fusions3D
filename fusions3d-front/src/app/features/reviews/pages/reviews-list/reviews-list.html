@@ -16,7 +16,7 @@
     @if (data.sentiment) {
       <div class="card flex flex-col gap-4 p-6">
         <div class="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 class="text-base font-semibold text-ink">Sentimiento de los comentarios</h2>
+          <h2 class="text-[1rem] font-semibold text-ink">Sentimiento de los comentarios</h2>
           <span class="text-xs text-ink-faint">
             {{ data.reviewCount }} comentarios{{ data.sampleSize < data.reviewCount ? ' · analizados los ' + data.sampleSize + ' más recientes' : '' }}
           </span>

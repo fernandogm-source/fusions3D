@@ -26,6 +26,8 @@ export const routes: Routes = [
       },
       {
         path: 'carrito',
+        // El admin no compra: para él la ruta no existe.
+        canMatch: [nonAdminMatch],
         canActivate: [authGuard],
         loadChildren: () => import('./features/cart/cart.routes').then((m) => m.CART_ROUTES),
       },
@@ -44,7 +46,7 @@ export const routes: Routes = [
       {
         path: 'perfil',
         canMatch: [adminMatch],
-        loadChildren: () => import('./features/profile/profile.routes').then((m) => m.PROFILE_ROUTES),
+        loadChildren: () => import('./features/profile/profile.routes').then((m) => m.ADMIN_PROFILE_ROUTES),
       },
       {
         path: 'impresiones',

@@ -38,8 +38,8 @@ class CheckoutRepository {
     return Order.findOne({ _id: orderId, userId }).lean();
   }
 
-  async findOrderById(orderId) {
-    return Order.findById(orderId).lean();
+  async findOrderById(orderId, session = null) {
+    return Order.findById(orderId).session(session).lean();
   }
 
   async findPendingOrderByUser(userId, session) {
@@ -78,12 +78,27 @@ class CheckoutRepository {
     return Payment.findOne({ stripePaymentIntentId: paymentIntentId }).lean();
   }
 
+  async findPaymentById(paymentId) {
+    return Payment.findById(paymentId).lean();
+  }
+
   async findTicketByOrder(orderId) {
     return Ticket.findOne({ orderId }).lean();
   }
 
+  /** Devuelve false si el pago ya no está pendiente y no se ha guardado nada. */
   async saveIntent(orderId, data) {
-    await Payment.updateOne({ orderId, status: 'pending' }, { $set: data });
+    const result = await Payment.updateOne({ orderId, status: 'pending' }, { $set: data });
+    return result.matchedCount === 1;
+  }
+
+  /** Asocia un PaymentIntent a un pago que aún no tenía ninguno (recuperación desde el webhook). */
+  async attachIntentIfMissing(paymentId, paymentIntentId) {
+    return Payment.findOneAndUpdate(
+      { _id: paymentId, status: 'pending', stripePaymentIntentId: { $exists: false } },
+      { $set: { stripePaymentIntentId: paymentIntentId } },
+      { new: true }
+    ).lean();
   }
 
   async markPaymentPaid(orderId, session) {
@@ -94,12 +109,31 @@ class CheckoutRepository {
     ).lean();
   }
 
+  /** Devuelve true solo si el pedido estaba pendiente y ha pasado a pagado. */
   async markOrderPaid(orderId, session) {
-    await Order.updateOne({ _id: orderId, status: 'pending' }, { $set: { status: 'paid' } }, { session });
+    const result = await Order.updateOne({ _id: orderId, status: 'pending' }, { $set: { status: 'paid' } }, { session });
+    return result.modifiedCount === 1;
   }
 
   async issueTicket(orderId, session) {
     await Ticket.updateOne({ orderId, status: 'pending' }, { $set: { status: 'issued' } }, { session });
+  }
+
+  /** Cancela el pedido solo si sigue pendiente. Devuelve null si ya cambió de estado. */
+  async markOrderCancelled(orderId, session) {
+    return Order.findOneAndUpdate(
+      { _id: orderId, status: 'pending' },
+      { $set: { status: 'cancelled' } },
+      { new: true, session }
+    ).lean();
+  }
+
+  async markPaymentCancelled(orderId, session) {
+    await Payment.updateOne({ orderId, status: 'pending' }, { $set: { status: 'cancelled' } }, { session });
+  }
+
+  async cancelTicket(orderId, session) {
+    await Ticket.updateOne({ orderId, status: 'pending' }, { $set: { status: 'cancelled' } }, { session });
   }
 }
 

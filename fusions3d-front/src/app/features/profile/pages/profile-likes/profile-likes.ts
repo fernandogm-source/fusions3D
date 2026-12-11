@@ -2,6 +2,7 @@ import { Component, computed, effect, inject, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { ProfileLikeItem } from '../../../../core/models/profile-likes.model';
+import { AuthStore } from '../../../../core/store/auth.store';
 import { EmptyState } from '../../../../shared/components/empty-state/empty-state';
 import { ErrorState } from '../../../../shared/components/error-state/error-state';
 import { PageHeader } from '../../../../shared/components/page-header/page-header';
@@ -21,6 +22,7 @@ export class ProfileLikesPage {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   protected readonly store = inject(ProfileLikesStore);
+  protected readonly auth = inject(AuthStore);
 
   private readonly params = toSignal(this.route.queryParams, { initialValue: this.route.snapshot.queryParams });
   protected readonly page = computed(() => readPage(this.params()['page']));

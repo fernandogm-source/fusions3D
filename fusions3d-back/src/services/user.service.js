@@ -2,6 +2,7 @@ const { hashPassword } = require('../utils/password.util');
 const repository = require('../repositories/user.repository');
 const profileRepository = require('../repositories/profile.repository');
 const roleRepository = require('../repositories/role.repository');
+const refreshTokenRepository = require('../repositories/refresh-token.repository');
 const { AppError } = require('../utils/app.error');
 const { ADMIN_ROLE_NAME } = require('../utils/role.util');
 
@@ -62,7 +63,8 @@ class UserService {
       await this.assertUsernameAvailable(cleanData.username, id);
     }
 
-    if (cleanData.password) {
+    const passwordChanged = Boolean(cleanData.password);
+    if (passwordChanged) {
       cleanData.passwordHash = await hashPassword(cleanData.password);
       delete cleanData.password;
     }
@@ -73,6 +75,11 @@ class UserService {
 
     if (!user) {
       throw new AppError('Usuario no encontrado', 404, 'USER_NOT_FOUND');
+    }
+
+    // Una contraseña nueva invalida las sesiones abiertas con la anterior.
+    if (passwordChanged) {
+      await refreshTokenRepository.revokeAllForUser(id);
     }
 
     return user;
@@ -104,7 +111,13 @@ class UserService {
       await this.ensureAnotherActiveAdmin(user);
     }
 
-    return repository.setActiveById(id, !user.isActive);
+    const updated = await repository.setActiveById(id, !user.isActive);
+
+    if (user.isActive) {
+      await refreshTokenRepository.revokeAllForUser(id);
+    }
+
+    return updated;
   }
 
   async softDelete(id, requesterId) {
@@ -122,6 +135,7 @@ class UserService {
     await this.ensureAnotherActiveAdmin(existing);
 
     const user = await repository.softDelete(id);
+    await refreshTokenRepository.revokeAllForUser(id);
 
     return { message: 'Usuario eliminado correctamente', data: user };
   }

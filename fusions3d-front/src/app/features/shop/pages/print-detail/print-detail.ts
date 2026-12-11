@@ -1,6 +1,7 @@
 import { Component, computed, effect, inject, input, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ShopImage, ShopVariant } from '../../../../core/models/shop.model';
+import { AuthStore } from '../../../../core/store/auth.store';
 import { CartStore } from '../../../../core/store/cart.store';
 import { Carousel } from '../../../../shared/components/carousel/carousel';
 import { EmptyState } from '../../../../shared/components/empty-state/empty-state';
@@ -26,6 +27,7 @@ export class ShopPrintDetailPage {
   readonly variant = input<string>();
   protected readonly store = inject(ShopPrintStore);
   protected readonly cart = inject(CartStore);
+  protected readonly auth = inject(AuthStore);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
 

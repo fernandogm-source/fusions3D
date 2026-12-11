@@ -19,4 +19,9 @@ export class CheckoutService {
   getOrder(id: string): Promise<CheckoutOrderDetail> {
     return firstValueFrom(this.api.get<CheckoutOrderDetail>(`/checkout/orders/${id}`));
   }
+
+  /** Cancela un pedido pendiente. Devuelve el detalle actualizado. */
+  cancelOrder(id: string): Promise<CheckoutOrderDetail> {
+    return firstValueFrom(this.api.post<CheckoutOrderDetail>(`/checkout/orders/${id}/cancel`, {}));
+  }
 }

@@ -13,6 +13,7 @@ import { PageHeader } from '../../../../shared/components/page-header/page-heade
 import { Pagination } from '../../../../shared/components/pagination/pagination';
 import { getErrorMessage } from '../../../../shared/utils/error-message.util';
 import { formatPrecio } from '../../../../shared/utils/format.util';
+import { orderStatusBadge, orderStatusLabel } from '../../../../shared/utils/order-status.util';
 
 const ORDERS_LIMIT = 10;
 
@@ -44,6 +45,8 @@ export class OrdersUserPage {
   protected readonly hasFilters = computed(() => !!(this.code() || this.from() || this.to()));
   protected readonly invalidRange = computed(() => !!this.from() && !!this.to() && this.from() > this.to());
   protected readonly price = formatPrecio;
+  protected readonly statusLabel = orderStatusLabel;
+  protected readonly statusBadge = orderStatusBadge;
 
   constructor() {
     this.code$

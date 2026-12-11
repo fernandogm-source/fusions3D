@@ -41,11 +41,11 @@
           </div>
           <div class="flex justify-between gap-4">
             <dt class="text-ink-muted">Pago</dt>
-            <dd class="badge badge-brand">{{ data.order.status === 'paid' ? 'Pagado' : 'Pendiente' }}</dd>
+            <dd class="badge" [class]="statusBadge(data.order.status)">{{ statusLabel(data.order.status) }}</dd>
           </div>
           <div class="flex justify-between gap-4">
             <dt class="text-ink-muted">Factura</dt>
-            <dd class="text-ink">{{ data.ticket?.status === 'issued' ? 'Emitida' : 'Pendiente' }}</dd>
+            <dd class="text-ink">{{ ticketLabel(data.ticket?.status) }}</dd>
           </div>
         </dl>
         <div class="flex items-center justify-between border-t border-line pt-4">
@@ -53,8 +53,11 @@
           <span class="font-display text-2xl font-semibold text-brand-light">{{ price(data.order.amount) }}</span>
         </div>
         @if (canPay() && data.order.status === 'pending') {
-          <button type="button" class="btn btn-primary" (click)="openPayment()">
+          <button type="button" class="btn btn-primary" [disabled]="cancelling()" (click)="openPayment()">
             Pagar {{ price(data.order.amount) }}
+          </button>
+          <button type="button" class="btn btn-ghost" [disabled]="cancelling()" (click)="cancelOrder()">
+            {{ cancelling() ? 'Cancelando…' : 'Cancelar pedido' }}
           </button>
         }
       </aside>

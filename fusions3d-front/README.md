@@ -59,7 +59,8 @@ El carrito y el checkout (`features/cart/`) necesitan sesión:
 - Si el visitante intenta añadir algo sin sesión, se le ofrece iniciarla y se le devuelve a la página de origen.
 - `CartService` encapsula las llamadas a `/cart`.
 - En `/carrito`, "Finalizar compra" llama a `CheckoutService.checkout()` con una `Idempotency-Key` que se genera en el primer intento y se reutiliza en los reintentos hasta que el checkout termina con éxito. Así, un reintento tras un fallo de red no puede crear un segundo pedido. El backend crea el pedido pendiente y vacía el carrito. Al terminar, recarga el carrito y navega a `/perfil/facturas/:id?pagar=1`. Mientras la petición está en curso, el botón se deshabilita. Si falla (por ejemplo, con un pedido pendiente ya existente), muestra el error debajo del botón.
-- `CheckoutService` (`core/services/checkout.service.ts`) llama a `/checkout`, `/checkout/orders` y `/checkout/orders/:id`.
+- `CheckoutService` (`core/services/checkout.service.ts`) llama a `/checkout`, `/checkout/orders`, `/checkout/orders/:id` y `/checkout/orders/:id/cancel` (botón "Cancelar pedido" en el detalle de una factura pendiente).
+- El ADMIN no tiene carrito ni facturas propias: no ve el icono del carrito ni el botón "Añadir al carrito", la ruta `/carrito` no existe para él (`nonAdminMatch`) y su perfil usa `ADMIN_PROFILE_ROUTES` (sin `facturas`).
 - Las facturas las muestran `features/profile/pages/profile-invoices/` (listado paginado con `?page=`) y `features/profile/pages/profile-invoice-detail/` (detalle del pedido). Las imágenes de las líneas usan la portada de la impresión y, si no tiene, un placeholder.
 - Pago de pedidos pendientes: solo las cuentas con rol `USER` pueden ver el botón "Pagar" y abrir el `<dialog>` con los campos de tarjeta de Stripe Elements (número, caducidad y CVC, sin código postal). Los pedidos abiertos por ADMIN se muestran en modo solo lectura y no ofrecen pago. Con `?pagar=1`, el modal se abre automáticamente al cargar solo si la cuenta puede pagar. El flujo es `PaymentService.createIntent()` → `stripe.confirmCardPayment(clientSecret)` → `PaymentService.confirm()`. El estado lo decide el backend y el webhook firmado `payment_intent.succeeded` puede completar el pedido aunque el navegador se cierre después de cobrar. Al confirmarse, el carrito se refresca (`CartStore.load()`), el modal se cierra y aparece el aviso `showSuccessDialog()`. Una única instancia de Stripe (`loadStripe`) se comparte entre los campos y la confirmación.
 - `PaymentService` (`core/services/payment.service.ts`) llama a `/payments/:id/intent` y `/payments/:id/confirm`.
@@ -205,7 +206,7 @@ Base URL: `${environment.apiUrl}`. Recursos:
 | Likes de variantes | `/shop/variants/:slug/likes` (`VariantLikesService`) |
 | Mis likes | `/profiles/likes` (`ProfileLikesService`) |
 | Carrito | `/cart` (`CartService`, `CartStore`) |
-| Checkout y facturas | `/checkout`, `/checkout/orders`, `/checkout/orders/:id` (`CheckoutService`) |
+| Checkout y facturas | `/checkout`, `/checkout/orders`, `/checkout/orders/:id`, `/checkout/orders/:id/cancel` (`CheckoutService`) |
 | Pagos de pedidos (solo USER) | `/payments/:id/intent`, `/payments/:id/confirm` (`PaymentService`) |
 | Valoraciones de la tienda | `/shop/prints/:slug/reviews`, `/reviews/summary`, `/reviews/ai-summary`, `/reviews/me` (`PrintReviewsService`) |
 | Comentarios (panel) | `/reviews`, `/reviews/prints`, `/reviews/prints/:printId/sentiment` (`AdminReviewsService`) |

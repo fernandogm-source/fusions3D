@@ -30,7 +30,10 @@
               <p class="truncate font-mono font-medium text-ink">{{ order.code }}</p>
               <p class="text-sm text-ink-muted">{{ order.createdAt | date: 'dd/MM/yyyy HH:mm' }}</p>
             </div>
-            <p class="shrink-0 font-semibold text-ink">{{ price(order.amount) }}</p>
+            <div class="flex shrink-0 items-center gap-4">
+              <span class="badge" [class]="statusBadge(order.status)">{{ statusLabel(order.status) }}</span>
+              <p class="font-semibold text-ink">{{ price(order.amount) }}</p>
+            </div>
           </a>
         </li>
       }

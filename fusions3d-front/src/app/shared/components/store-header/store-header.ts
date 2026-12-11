@@ -33,7 +33,8 @@ export class StoreHeader {
     });
 
     effect(() => {
-      if (this.auth.isAuthenticated()) {
+      // El admin no tiene carrito (la API le responde 403).
+      if (this.auth.isAuthenticated() && !this.auth.isAdmin()) {
         void this.cart.load();
       } else {
         this.cart.clear();

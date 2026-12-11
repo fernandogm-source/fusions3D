@@ -1,3 +1,4 @@
+import { MagicCard } from '../../../../shared/components/magic';
 import { Component, computed, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ShopPrintCard } from '../../../../core/models/shop.model';
@@ -7,7 +8,7 @@ import { placeholderImage } from '../../../../shared/utils/placeholder-image.uti
 /** Card de una impresión: imagen, nombre, categoría, materiales y precio. Enlaza al detalle. */
 @Component({
   selector: 'app-print-card',
-  imports: [RouterLink],
+  imports: [RouterLink, MagicCard],
   templateUrl: './print-card.html',
 })
 export class PrintCard {

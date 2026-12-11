@@ -1,3 +1,4 @@
+import { AuroraText, BorderBeam } from '../../../../shared/components/magic';
 import { Component, inject, input, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
@@ -6,7 +7,7 @@ import { getControlErrorMessage } from '../../../../shared/utils/custom-validato
 import { getErrorMessage } from '../../../../shared/utils/error-message.util';
 
 /** Formulario de inicio de sesión con email y contraseña. */
-@Component({ selector: 'app-login', imports: [ReactiveFormsModule, RouterLink], templateUrl: './login.html' })
+@Component({ selector: 'app-login', imports: [ReactiveFormsModule, RouterLink, AuroraText, BorderBeam], templateUrl: './login.html' })
 export class LoginPage {
   private readonly fb = inject(FormBuilder).nonNullable;
   private readonly auth = inject(AuthStore);

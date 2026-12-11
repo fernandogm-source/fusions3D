@@ -20,6 +20,11 @@ const refreshTokenSchema = new mongoose.Schema(
     revokedAt: {
       type: Date,
       default: null
+    },
+    // Solo se rellena cuando el token se revoca al renovarse (no en logout ni al cambiar contraseña).
+    rotatedAt: {
+      type: Date,
+      default: null
     }
   },
   {

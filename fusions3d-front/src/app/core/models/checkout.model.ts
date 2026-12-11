@@ -1,4 +1,6 @@
-export type OrderStatus = 'pending' | 'paid';
+export type OrderStatus = 'pending' | 'paid' | 'cancelled';
+export type PaymentStatus = 'pending' | 'paid' | 'cancelled';
+export type TicketStatus = 'pending' | 'issued' | 'cancelled';
 
 /** Pedido tal y como lo devuelve `/api/checkout`. */
 export interface CheckoutOrder {
@@ -29,8 +31,8 @@ export interface CheckoutOrderItem {
 export interface CheckoutOrderDetail {
   order: CheckoutOrder;
   items: CheckoutOrderItem[];
-  payment: { id: string; amount: number; status: 'pending' | 'paid' } | null;
-  ticket: { id: string; amount: number; status: 'pending' | 'issued' } | null;
+  payment: { id: string; amount: number; status: PaymentStatus } | null;
+  ticket: { id: string; amount: number; status: TicketStatus } | null;
 }
 
 export interface CheckoutResult {

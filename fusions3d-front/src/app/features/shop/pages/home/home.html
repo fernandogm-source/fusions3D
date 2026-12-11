@@ -1,29 +1,161 @@
-<div class="page-enter flex flex-col gap-14">
-  <section class="relative overflow-hidden rounded-3xl border border-line bg-gradient-to-br from-surface via-elevated to-base px-6 py-14 sm:px-12">
-    <div class="absolute -right-24 -top-24 h-72 w-72 rounded-full bg-brand/20 blur-3xl" aria-hidden="true"></div>
-    <div class="relative flex max-w-2xl flex-col gap-5">
-      <span class="badge badge-brand w-fit">Impresión 3D a medida</span>
-      <h1 class="font-display text-4xl font-bold tracking-tight text-ink sm:text-5xl">
-        Objetos únicos, impresos en 3D
+<div class="flex flex-col gap-24">
+  <!-- ============ HERO ============ -->
+  <section class="relative -mx-4 -mt-10 overflow-hidden px-4 pb-6 pt-16 sm:-mx-6 sm:px-6 sm:pt-24 lg:-mx-8 lg:px-8">
+    <div class="bg-grid mask-radial pointer-events-none absolute inset-0" aria-hidden="true"></div>
+    <div class="pointer-events-none absolute left-1/2 top-24 h-72 w-[42rem] -translate-x-1/2 rounded-full bg-brand/15 blur-[110px]" aria-hidden="true"></div>
+
+    <div class="relative mx-auto flex max-w-3xl flex-col items-center text-center">
+      <a
+        routerLink="/shop"
+        [queryParams]="{ sort: 'newest' }"
+        class="animate-fade-up group relative inline-flex items-center gap-2 rounded-full border border-line bg-surface/80 px-4 py-1.5 text-sm shadow-[inset_0_-8px_10px_#8fdfff0a] backdrop-blur transition-colors hover:border-line-strong"
+      >
+        <span class="h-1.5 w-1.5 rounded-full bg-brand shadow-[0_0_10px_2px_rgb(255_106_19/0.7)]" aria-hidden="true"></span>
+        <span class="h-4 w-px bg-line-strong" aria-hidden="true"></span>
+        <app-animated-gradient-text class="font-medium">Nuevas impresiones cada semana</app-animated-gradient-text>
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 text-ink-faint transition-transform duration-300 group-hover:translate-x-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
+        </svg>
+      </a>
+
+      <h1 class="animate-fade-up mt-7 font-display text-5xl font-semibold leading-[1.02] tracking-tighter text-balance sm:text-6xl lg:text-7xl [animation-delay:80ms]">
+        <span class="text-gradient">Objetos únicos,</span><br />
+        <app-aurora-text text="impresos en 3D" />
       </h1>
-      <p class="text-base text-ink-muted">
-        Explora figuras, decoración y accesorios. Elige material, color y precio, y encuentra la pieza perfecta.
+
+      <p class="animate-fade-up mt-6 max-w-xl text-[1rem] leading-relaxed text-ink-muted text-balance sm:text-lg [animation-delay:160ms]">
+        Figuras, decoración y accesorios fabricados capa a capa. Elige material, color y acabado, y encuentra la pieza perfecta.
       </p>
-      <div class="flex flex-wrap gap-3 pt-2">
-        <a routerLink="/shop" class="btn btn-primary">Ver catálogo</a>
+
+      <div class="animate-fade-up mt-9 flex flex-col items-center gap-3 sm:flex-row [animation-delay:240ms]">
+        <a routerLink="/shop" class="btn-shimmer group">
+          <app-shimmer-fx />
+          Explorar catálogo
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
+          </svg>
+        </a>
+        <a routerLink="/shop" [queryParams]="{ sort: 'most_liked' }" class="btn btn-outline btn-lg rounded-full bg-surface/60 backdrop-blur">
+          Lo más popular
+        </a>
       </div>
     </div>
+
+    <!-- Escaparate -->
+    @if (showcase().length) {
+      <div class="animate-fade-up relative mx-auto mt-16 max-w-5xl [animation-delay:320ms]">
+        <div class="absolute inset-x-10 -bottom-6 top-10 rounded-[2rem] bg-brand/10 blur-3xl" aria-hidden="true"></div>
+        <div class="relative rounded-2xl border border-line bg-surface/70 p-2 shadow-pop backdrop-blur">
+          <div class="flex items-center gap-1.5 px-3 pb-2 pt-1" aria-hidden="true">
+            <span class="h-2.5 w-2.5 rounded-full bg-line-strong"></span>
+            <span class="h-2.5 w-2.5 rounded-full bg-line-strong"></span>
+            <span class="h-2.5 w-2.5 rounded-full bg-line-strong"></span>
+            <span class="ml-3 font-mono text-[11px] text-ink-faint">fusions3d / novedades</span>
+          </div>
+          <div class="grid gap-2" [class]="showcase().length > 1 ? 'sm:grid-cols-3' : ''">
+            @for (item of showcase(); track item.slug; let first = $first) {
+              <a
+                [routerLink]="['/shop', item.slug]"
+                class="group relative overflow-hidden rounded-xl border border-line/80 bg-elevated"
+                [class]="first && showcase().length > 1 ? 'sm:col-span-2 sm:row-span-2' : ''"
+              >
+                <img
+                  [src]="item.image"
+                  [alt]="item.name"
+                  class="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                  [class]="first ? 'aspect-[16/10]' : 'aspect-[4/3]'"
+                />
+                <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-transparent" aria-hidden="true"></div>
+                <div class="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-4 text-left">
+                  <div class="min-w-0">
+                    @if (item.category) {
+                      <p class="text-[11px] font-medium uppercase tracking-widest text-white/60">{{ item.category }}</p>
+                    }
+                    <p class="truncate font-display font-semibold text-white" [class.text-xl]="first">{{ item.name }}</p>
+                  </div>
+                  <span class="shrink-0 rounded-full border border-white/15 bg-black/40 px-2.5 py-1 text-xs font-medium text-white backdrop-blur">{{ item.price }}</span>
+                </div>
+              </a>
+            }
+          </div>
+          <app-border-beam [size]="220" [duration]="10" [borderWidth]="1.5" />
+          <app-border-beam [size]="220" [duration]="10" [delay]="5" [borderWidth]="1.5" colorFrom="#ffd2a8" colorTo="#ff3d00" />
+        </div>
+      </div>
+    }
   </section>
 
   @if (store.error() && !store.home()) {
     <app-error-state title="No se ha podido cargar la tienda" [message]="store.error()!" (retry)="retry()" />
   } @else if (store.loading() && !store.home()) {
     <div class="flex flex-col gap-4" aria-busy="true" aria-label="Cargando la tienda">
-      @for (row of [1, 2, 3, 4]; track row) {
-        <div class="h-56 animate-pulse rounded-2xl border border-line bg-surface"></div>
+      @for (row of [1, 2, 3]; track row) {
+        <div class="h-56 animate-pulse rounded-xl border border-line bg-surface"></div>
       }
     </div>
   } @else if (store.home(); as home) {
+    <!-- ============ CIFRAS ============ -->
+    @if (stats(); as statList) {
+      <section aria-label="La tienda en cifras" class="grid grid-cols-2 overflow-hidden rounded-2xl border border-line bg-line md:grid-cols-4 [&>*]:bg-surface" style="gap: 1px">
+        @for (stat of statList; track stat.label) {
+          <div class="flex flex-col items-center gap-1 px-6 py-8 text-center">
+            <app-number-ticker class="font-display text-4xl font-semibold tracking-tight text-ink" [value]="stat.value" />
+            <span class="text-sm text-ink-muted">{{ stat.label }}</span>
+          </div>
+        }
+      </section>
+    }
+
+    <!-- ============ MATERIALES Y COLORES (marquee) ============ -->
+    @if (home.materials.length || home.colors.length) {
+      <section class="flex flex-col gap-6" aria-labelledby="home-materials-title">
+        <div class="flex flex-col items-center gap-2 text-center">
+          <span class="badge badge-brand badge-pill">Materiales y colores</span>
+          <h2 id="home-materials-title" class="font-display text-3xl font-semibold tracking-tight text-ink sm:text-4xl">Hecho a tu medida</h2>
+          <p class="max-w-lg text-sm text-ink-muted">Desde PLA ligero hasta resinas de detalle, en la gama de colores que prefieras.</p>
+        </div>
+
+        <div class="mask-fade-x relative flex flex-col gap-1">
+          @if (home.materials.length) {
+            <app-marquee [pauseOnHover]="true" [duration]="35">
+              <ng-template>
+                @for (material of home.materials; track material._id) {
+                  <a
+                    routerLink="/shop"
+                    [queryParams]="{ material: material.slug }"
+                    class="flex items-center gap-3 rounded-xl border border-line bg-surface px-4 py-3 transition-colors hover:border-brand/40 hover:bg-elevated"
+                  >
+                    <span class="grid h-9 w-9 place-items-center rounded-lg bg-brand/10 font-mono text-[11px] font-semibold uppercase text-brand-light ring-1 ring-inset ring-brand/25">{{ material.name.slice(0, 3) }}</span>
+                    <span class="flex flex-col">
+                      <span class="text-sm font-medium text-ink">{{ material.name }}</span>
+                      <span class="text-xs text-ink-faint">{{ material.count === 1 ? '1 variante' : material.count + ' variantes' }}</span>
+                    </span>
+                  </a>
+                }
+              </ng-template>
+            </app-marquee>
+          }
+          @if (home.colors.length) {
+            <app-marquee [pauseOnHover]="true" [reverse]="true" [duration]="40">
+              <ng-template>
+                @for (color of home.colors; track color.slug) {
+                  <a
+                    routerLink="/shop"
+                    [queryParams]="{ color: color.slug }"
+                    class="flex items-center gap-2.5 rounded-full border border-line bg-surface py-1.5 pl-1.5 pr-4 transition-colors hover:border-line-strong hover:bg-elevated"
+                  >
+                    <span class="h-7 w-7 rounded-full ring-1 ring-inset ring-white/15" [style.background-color]="color.hex ?? '#71717a'" aria-hidden="true"></span>
+                    <span class="text-sm font-medium text-ink">{{ color.name }}</span>
+                  </a>
+                }
+              </ng-template>
+            </app-marquee>
+          }
+        </div>
+      </section>
+    }
+
+    <!-- ============ CATEGORÍAS ============ -->
     @if (home.categories.length) {
       <app-carousel title="Categorías" subtitle="Encuentra la temática que buscas">
         @for (category of home.categories; track category._id) {
@@ -32,22 +164,41 @@
       </app-carousel>
     }
 
-    @if (home.materials.length) {
-      <app-carousel title="Materiales" subtitle="Desde PLA ligero hasta resinas de detalle">
-        @for (material of home.materials; track material._id) {
-          <app-material-card class="w-64 shrink-0 snap-start" [material]="material" />
+    <!-- ============ VENTAJAS (bento) ============ -->
+    <section class="flex flex-col gap-8" aria-labelledby="home-features-title">
+      <div class="flex flex-col gap-2">
+        <h2 id="home-features-title" class="font-display text-3xl font-semibold tracking-tight text-ink sm:text-4xl">Por qué Fusions3D</h2>
+        <p class="max-w-lg text-sm text-ink-muted">Cada pieza se fabrica cuando la pides, con el material y el color que elijas.</p>
+      </div>
+      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        @for (feature of features; track feature.title; let i = $index) {
+          <article appMagicCard class="card flex flex-col gap-10 p-6" [class]="i === 0 || i === 3 ? 'lg:col-span-2' : ''">
+            <span class="relative z-[3] grid h-10 w-10 place-items-center rounded-lg border border-line bg-elevated text-brand-light">
+              @switch (feature.icon) {
+                @case ('layers') {
+                  <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6.429 9.75L2.25 12l4.179 2.25m0-4.5l5.571 3 5.571-3m-11.142 0L2.25 7.5 12 2.25l9.75 5.25-4.179 2.25m0 0L21.75 12l-4.179 2.25m0 0l4.179 2.25L12 21.75 2.25 16.5l4.179-2.25m11.142 0l-5.571 3-5.571-3" /></svg>
+                }
+                @case ('palette') {
+                  <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4.098 19.902a3.75 3.75 0 005.304 0l6.401-6.402M6.75 21A3.75 3.75 0 013 17.25V4.125C3 3.504 3.504 3 4.125 3h5.25c.621 0 1.125.504 1.125 1.125v4.072M6.75 21a3.75 3.75 0 003.75-3.75V8.197M6.75 21h13.125c.621 0 1.125-.504 1.125-1.125v-5.25c0-.621-.504-1.125-1.125-1.125h-4.072M10.5 8.197l2.88-2.88c.438-.439 1.15-.439 1.59 0l3.712 3.713c.44.44.44 1.152 0 1.59l-2.879 2.88M6.75 17.25h.008v.008H6.75v-.008z" /></svg>
+                }
+                @case ('printer') {
+                  <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 7.5l-9-5.25L3 7.5m18 0l-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9" /></svg>
+                }
+                @case ('truck') {
+                  <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z" /></svg>
+                }
+              }
+            </span>
+            <div class="relative z-[3] flex flex-col gap-1.5">
+              <h3 class="font-display text-lg font-semibold tracking-tight text-ink">{{ feature.title }}</h3>
+              <p class="text-sm leading-relaxed text-ink-muted">{{ feature.text }}</p>
+            </div>
+          </article>
         }
-      </app-carousel>
-    }
+      </div>
+    </section>
 
-    @if (home.colors.length) {
-      <app-carousel title="Colores" subtitle="Filtra por el color que prefieras">
-        @for (color of home.colors; track color.slug) {
-          <app-color-card class="w-64 shrink-0 snap-start" [color]="color" />
-        }
-      </app-carousel>
-    }
-
+    <!-- ============ ÚLTIMAS IMPRESIONES ============ -->
     @if (home.latestPrints.length) {
       <app-carousel title="Últimas impresiones" subtitle="Lo último que hemos añadido al catálogo">
         @for (print of home.latestPrints; track print._id) {
@@ -55,5 +206,22 @@
         }
       </app-carousel>
     }
+
+    <!-- ============ CTA FINAL ============ -->
+    <section class="relative overflow-hidden rounded-3xl border border-line bg-surface px-6 py-16 text-center sm:px-12">
+      <div class="bg-dots mask-radial pointer-events-none absolute inset-0" aria-hidden="true"></div>
+      <div class="pointer-events-none absolute -bottom-32 left-1/2 h-64 w-[36rem] -translate-x-1/2 rounded-full bg-brand/20 blur-[100px]" aria-hidden="true"></div>
+      <app-shine-border [borderWidth]="1" [duration]="12" />
+      <div class="relative mx-auto flex max-w-xl flex-col items-center gap-5">
+        <h2 class="font-display text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
+          <span class="text-gradient">¿Listo para tu próxima pieza?</span>
+        </h2>
+        <p class="text-sm text-ink-muted sm:text-[1rem]">Filtra por categoría, material, color y precio hasta dar con lo que buscas.</p>
+        <a routerLink="/shop" class="btn-shimmer group mt-2">
+          <app-shimmer-fx />
+          Ir al catálogo
+        </a>
+      </div>
+    </section>
   }
 </div>

@@ -24,6 +24,15 @@ class StripeClient {
     return getStripe().paymentIntents.retrieve(paymentIntentId);
   }
 
+  async cancelPaymentIntent(paymentIntentId) {
+    return getStripe().paymentIntents.cancel(paymentIntentId);
+  }
+
+  /** true si la clave configurada es de producción (sk_live_ / rk_live_). */
+  isLiveMode() {
+    return /^(sk|rk)_live_/.test(process.env.STRIPE_SECRET_KEY ?? '');
+  }
+
   getWebhookSecret() {
     const secret = process.env.STRIPE_WEBHOOK_SECRET;
 
@@ -34,14 +43,17 @@ class StripeClient {
     return secret;
   }
 
-  /** Verifica la firma sobre el body crudo. El SDK descarta firmas con timestamp antiguo. */
+  /**
+   * Verifica la firma sobre el body crudo. El SDK descarta firmas con timestamp antiguo.
+   * Usa la utilidad estática: verificar la firma no necesita STRIPE_SECRET_KEY.
+   */
   constructEvent(payload, signature) {
     const secret = this.getWebhookSecret();
-    const client = getStripe();
 
     try {
-      return client.webhooks.constructEvent(payload, signature, secret);
-    } catch {
+      return Stripe.webhooks.constructEvent(payload, signature, secret);
+    } catch (error) {
+      console.warn('[stripe-webhook] Evento rechazado:', error.message);
       throw new AppError('Firma del webhook no válida', 400, 'WEBHOOK_INVALID_SIGNATURE');
     }
   }

@@ -15,7 +15,7 @@ const ticketSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['pending', 'issued'],
+      enum: ['pending', 'issued', 'cancelled'],
       default: 'pending'
     }
   },

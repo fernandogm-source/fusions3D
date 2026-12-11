@@ -278,13 +278,14 @@ Las mutaciones (POST, PATCH y DELETE) requieren la cabecera `Idempotency-Key` co
 
 ### Checkout y facturas
 
-Montado en `/api/checkout`. Requiere sesión de cualquier usuario activo (`_auth`). El checkout crea el pedido en estado `pending`; el pago se completa después con [Pagos con Stripe](#pagos-con-stripe).
+Montado en `/api/checkout`. Solo para usuarios con rol `USER` (`_auth` y `_user`): el ADMIN no tiene carrito ni compra, y consulta los pedidos desde `/api/orders`. `/api/cart` aplica la misma restricción. El checkout crea el pedido en estado `pending`; el pago se completa después con [Pagos con Stripe](#pagos-con-stripe).
 
 | Método | Endpoint | Descripción |
 |---|---|---|
 | POST | `/api/checkout` | Convierte el carrito en un pedido pendiente de pago y vacía el carrito. Requiere `Idempotency-Key`. Devuelve `201` con `{ order: { id, code, amount, status: "pending", createdAt }, version }`. Si el usuario ya tiene un pedido pendiente, responde `409 PENDING_ORDER_EXISTS` |
 | GET | `/api/checkout/orders?page=1&limit=10` | Pedidos del usuario, más recientes primero: `{ orders, total, page, limit }`. `limit` máximo 50 |
 | GET | `/api/checkout/orders/:id` | Detalle del pedido: `{ order, items, payment, ticket }` |
+| POST | `/api/checkout/orders/:id/cancel` | Cancela un pedido `pending`: pedido, pago y ticket pasan a `cancelled` y, si existe, se cancela el PaymentIntent en Stripe. Devuelve el detalle del pedido |
 | GET | `/api/orders?userId=<USER_ID>&code=&from=&to=&page=1&limit=10` | Pedidos de cualquier usuario (solo ADMIN): `{ orders, total, page, limit }`. `code` busca por código sin distinguir mayúsculas. `from` (incluido) y `to` (excluido) son instantes ISO; el front envía el inicio del día local. `from` debe ser anterior a `to` |
 | GET | `/api/orders/:id` | Detalle de cualquier pedido (solo ADMIN), mismo formato que el del cliente |
 
@@ -292,7 +293,8 @@ Montado en `/api/checkout`. Requiere sesión de cualquier usuario activo (`_auth
 - **Líneas**: `items` contiene `variantId`, `printName`, `color`, `cover`, `price` (precio unitario en el momento de la compra), `quantity` y `totalPrice`.
 - **Pago y factura**: se crean un `Payment` y un `Ticket` en estado `pending`, con el importe del pedido. Pasan a `paid` e `issued` al confirmar el pago con Stripe (ver [Pagos con Stripe](#pagos-con-stripe)).
 - **Carrito**: al crear el pedido se vacían todas las líneas del carrito, incluidas las de variantes que ya no son visibles.
-- **Un pedido pendiente a la vez**: mientras un usuario tenga un pedido `pending`, un nuevo checkout responde `409 PENDING_ORDER_EXISTS`.
+- **Un pedido pendiente a la vez**: mientras un usuario tenga un pedido `pending`, un nuevo checkout responde `409 PENDING_ORDER_EXISTS`. Para comprar otra vez, el usuario paga o cancela ese pedido.
+- **Cancelación**: solo para pedidos `pending` del propio usuario. Si el PaymentIntent ya está cobrado (`succeeded`) el pedido se marca como pagado y se responde `409 ORDER_ALREADY_PAID`. Si Stripe aún lo está procesando, responde `409 PAYMENT_PROCESSING`. Un pedido pagado o ya cancelado responde `409 ORDER_NOT_PENDING`. Confirmar el pago de un pedido cancelado responde `409 ORDER_CANCELLED`; si aun así llega un cobro para él, el webhook no lo marca como pagado y lo registra como error para revisarlo.
 - **Atomicidad**: el pedido, sus líneas, el pago, el ticket, el contador y el vaciado del carrito se guardan en una sola transacción. Si algo falla, no queda nada a medias.
 - **Idempotencia**: repetir la misma clave devuelve el mismo pedido sin crear otro. Reutilizarla con otro cuerpo responde `422`.
 - **Errores**: `400 CART_EMPTY` si el carrito no tiene líneas visibles, `409 PENDING_ORDER_EXISTS` si el usuario ya tiene un pedido pendiente, `404 ORDER_NOT_FOUND` si el pedido no existe o no es del usuario, y `400 VALIDATION_ERROR` si el id no es válido.
@@ -305,14 +307,19 @@ Montado en `/api/payments`. Los endpoints `/intent` y `/confirm` solo están dis
 |---|---|---|
 | POST | `/api/payments/:id/intent` | Crea el PaymentIntent del pedido o reutiliza el activo. Devuelve `{ paymentIntentId, status, clientSecret }`; `clientSecret` es `null` si Stripe ya lo tiene cobrado. Solo para pedidos `pending` (`409 ORDER_NOT_PENDING`) |
 | POST | `/api/payments/:id/confirm` | Consulta el PaymentIntent en Stripe y, si está `succeeded`, marca pago, pedido y ticket como pagados. Devuelve el detalle del pedido (`{ order, items, payment, ticket }`) |
-| POST | `/api/payments/webhook` | Webhook de Stripe (sin JWT). Verifica la firma y aplica la misma transición que `confirm` cuando llega `payment_intent.succeeded` |
+| POST | `/api/payments/webhook` | Webhook de Stripe (sin JWT). Verifica la firma y aplica la misma transición que `confirm` cuando llega `payment_intent.succeeded`. Otros métodos → `405` |
 
 - **Un PaymentIntent activo por pedido**: el importe se envía en céntimos, con moneda `eur`, y la clave de idempotencia de Stripe es `pi-<pedido>-<intento>`. Dobles clics y reintentos devuelven el mismo PaymentIntent. Si Stripe lo ha cancelado, se crea uno nuevo con el siguiente número de intento.
 - **Validación antes de confirmar**: `confirm` comprueba el id del PaymentIntent, `metadata.orderId`, el importe y la moneda. Si no coinciden: `409 PAYMENT_INTENT_MISMATCH`. Si el pago no está completado: `402 PAYMENT_NOT_COMPLETED`, sin cambiar nada.
 - **Transaccional e idempotente**: la confirmación se ejecuta en una transacción con actualizaciones condicionales (`status: 'pending'`). Llamarla dos veces o en paralelo deja el pedido pagado una sola vez y con un único ticket. Si el pedido ya está pagado, no vuelve a consultar Stripe.
 - **Errores**: `404 ORDER_NOT_FOUND` si el pedido no existe o no es del usuario, `409 PAYMENT_INTENT_MISSING` si todavía no se ha creado el intento, y `500 PAYMENT_NOT_CONFIGURED` si falta `STRIPE_SECRET_KEY`.
+- **Errores del SDK de Stripe**: el middleware de errores los traduce para no reenviar el estado HTTP de Stripe (un `401` por una clave mal configurada se confundiría con una sesión caducada). Una tarjeta rechazada (`StripeCardError`) responde `402 PAYMENT_DECLINED`. Cualquier otro error de Stripe responde `502 PAYMENT_PROVIDER_ERROR` con un mensaje genérico y se registra en el servidor.
 - **Flujo del frontend**: `intent` → `stripe.confirmCardPayment(clientSecret)` → `confirm`. `confirm` sigue disponible como camino principal y es idempotente.
-- **Webhook**: `POST /api/payments/webhook` verifica la firma con `STRIPE_WEBHOOK_SECRET` sobre el body crudo (`express.raw`, montado antes del parser JSON global). Firma inválida → `400 WEBHOOK_INVALID_SIGNATURE`; secreto no configurado → `503 WEBHOOK_NOT_CONFIGURED`. Con `payment_intent.succeeded`, localiza el pago por `stripePaymentIntentId`, comprueba id/importe/moneda/metadata y ejecuta **la misma transacción** que `confirm`: pago `paid`, pedido `paid` y ticket `issued`. Los eventos ya aplicados, duplicados o no reconocidos (incluido `payment_intent.payment_failed`) se acusan con `200` y se registran, sin cambiar el pedido.
+- **Webhook**: `POST /api/payments/webhook` verifica la firma con `STRIPE_WEBHOOK_SECRET` sobre el body crudo (`express.raw`, montado antes del parser JSON global). Firma inválida → `400 WEBHOOK_INVALID_SIGNATURE`; secreto no configurado → `503 WEBHOOK_NOT_CONFIGURED`. Con `payment_intent.succeeded`, localiza el pago por `stripePaymentIntentId`, comprueba id/importe/moneda/metadata y ejecuta **la misma transacción** que `confirm`: pago `paid`, pedido `paid` y ticket `issued`. Los eventos ya aplicados, duplicados o no reconocidos (incluido `payment_intent.payment_failed`) se acusan con `200` sin cambiar el pedido; los errores internos (BD, Stripe) devuelven `5xx` para que Stripe reintente.
+- **Cobros sin pedido**: si llega un cobro para un pedido cancelado (también si se cancela a la vez que llega el webhook), o cuyo importe/moneda/metadata no coincide, no se cambia ningún estado y se registra con `console.error` para revisarlo. La aplicación no hace reembolsos: solo permite cancelar antes de pagar.
+- **Modo test/live**: se ignoran (`LIVEMODE_MISMATCH`) los eventos cuyo `livemode` no corresponde a `STRIPE_SECRET_KEY` (`sk_live_`/`rk_live_` → live).
+- **PI no guardado**: si `saveIntent` falló tras crear el PI en Stripe, el webhook localiza el pago por `metadata.paymentId`/`orderId` y le asocia el PI, siempre que el pago no tuviera ya otro.
+- **Eventos a suscribir** en el panel de Stripe: solo `payment_intent.succeeded`.
 - **Recuperación**: si el navegador se cierra justo después de cobrar, el webhook marca el pedido como pagado sin intervención del cliente. Al volver a la factura, el backend ya devuelve el estado `paid`.
 - **Configuración local**: `stripe listen --forward-to localhost:3000/api/payments/webhook` y copiar el `whsec_…` que muestra en `STRIPE_WEBHOOK_SECRET`. En producción, registrar la URL pública del gateway (`https://…/api/payments/webhook`) en el panel de Stripe. El gateway no necesita cambios: reenvía la cabecera `Stripe-Signature`.
 - **Tests**: `tests/integration/payments.test.js` incluye casos de intents, confirmación concurrente y webhook. Sustituye el cliente de Stripe por un stub y firma los eventos con el SDK, así que no llama a la API real. También prueba firma inválida, eventos duplicados, secretos ausentes y coincidencia de importe.
@@ -342,13 +349,13 @@ Montado en `/api/payments`. Los endpoints `/intent` y `/confirm` solo están dis
 | User | `email`, `username` (único), `passwordHash` (Argon2id), `role` (ObjectId de `Role`), `isActive`, `deletedAt` |
 | Profile | `userId` (único), `name`, `phone`, `addresses`, `avatarUrl` |
 | RevokedToken | `tokenId` (jti del access token revocado), `expiresAt` (TTL) |
-| RefreshToken | `tokenId` (jti), `userId`, `expiresAt` (TTL), `revokedAt` |
+| RefreshToken | `tokenId` (jti), `userId`, `expiresAt` (TTL), `revokedAt`, `rotatedAt` (solo si se revocó al renovarse) |
 | Cart | `userId` (único), `totalItems`, `totalPrice`, `version` (colección `carts`) |
 | CartItem | `userId`, `variantId`, `quantity` (≥ 1), `totalPrice`; único por `userId` + `variantId` (colección `cart_items`) |
-| Order | `userId`, `code` (`F3D-XXXXXXXX`, único), `amount`, `status` (`pending` \| `paid`) (colección `orders`) |
+| Order | `userId`, `code` (`F3D-XXXXXXXX`, único), `amount`, `status` (`pending` \| `paid` \| `cancelled`) (colección `orders`) |
 | OrderItem | `orderId`, `variantId`, `price` (precio unitario en la compra), `quantity` (colección `order_items`) |
-| Payment | `orderId` (único), `amount`, `status` (`pending` \| `paid`), `stripePaymentIntentId` (único, disperso), `idempotencyKey`, `intentAttempts` (colección `payments`) |
-| Ticket | `orderId` (único), `amount`, `status` (`pending` \| `issued`) (colección `tickets`) |
+| Payment | `orderId` (único), `amount`, `status` (`pending` \| `paid` \| `cancelled`), `stripePaymentIntentId` (único, disperso), `idempotencyKey`, `intentAttempts` (colección `payments`) |
+| Ticket | `orderId` (único), `amount`, `status` (`pending` \| `issued` \| `cancelled`) (colección `tickets`) |
 | IdempotencyKey | `userId`, `key`, `fingerprint`, `body` (respuesta guardada de las mutaciones de carrito y checkout) |
 
 Las imágenes se asocian mediante `entityType` y `entityId`, y se devuelven pobladas en impresiones y categorías. Al crear o actualizar una impresión se puede enviar `images` como una lista de URLs HTTP/HTTPS. En un `PATCH`, la lista reemplaza las imágenes actuales: una lista vacía las elimina todas de esa impresión. Los archivos siguen alojados externamente. Las variantes no tienen imágenes.
@@ -372,7 +379,8 @@ Las imágenes se asocian mediante `entityType` y `entityId`, y se devuelven pobl
   - `fusions3d_access`: access token de 1 hora (`JWT_EXPIRES_IN`), ruta `/api`.
   - `fusions3d_refresh`: refresh token de 7 días (`JWT_REFRESH_EXPIRES_IN`), ruta `/api/auth`, para que el navegador solo lo envíe a `/refresh` y `/logout`.
 - Cualquier usuario con cuenta y rol activos puede iniciar sesión; las rutas de administración siguen reservadas a `ADMIN`, y el resto de usuarios solo accede a su Profile.
-- `POST /api/auth/refresh` valida el refresh token y comprueba que siga registrado y activo en `refresh_tokens`. Emite un par nuevo y revoca el refresh anterior (rotación). Si el refresh no es válido, está revocado o ha caducado, borra las cookies y responde `401 SESSION_EXPIRED`.
+- `POST /api/auth/refresh` valida el refresh token y comprueba que siga registrado y activo en `refresh_tokens`. Emite un par nuevo y revoca el refresh anterior (rotación). La búsqueda y la revocación son una sola operación atómica, así que un mismo refresh token solo puede renovarse una vez. Si el refresh no es válido, está revocado o ha caducado, borra las cookies y responde `401 SESSION_EXPIRED`. Excepción: si el token se renovó hace menos de 10 segundos (dos pestañas renovando a la vez), responde `409 REFRESH_TOKEN_ROTATED` **sin borrar las cookies**, y el frontend reintenta la petición original con las cookies nuevas.
+- Al cambiar la contraseña de un usuario, desactivarlo o eliminarlo, se revocan todos sus refresh tokens. Los access tokens ya emitidos siguen siendo válidos hasta que caducan (`JWT_EXPIRES_IN`); la desactivación y el borrado se aplican al momento porque `_auth` comprueba el usuario en cada petición.
 - Los errores 401 de autenticación tienen código distinto para que el frontend sepa qué hacer:
   - `ACCESS_TOKEN_EXPIRED`: el access token ha caducado, o no llega pero sí hay refresh token. El cliente debe llamar a `/api/auth/refresh` y reintentar.
   - `SESSION_EXPIRED`: la sesión ha terminado. El cliente debe cerrar sesión y pedir un nuevo inicio.

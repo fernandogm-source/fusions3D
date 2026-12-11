@@ -46,6 +46,20 @@ function errorHandler(error, _req, res, _next) {
     console.error('[E11000]', error.message);
   }
 
+  // Errores del SDK de Stripe: su statusCode es el de la API de Stripe (p. ej. 401 por una clave
+  // mal configurada) y el front lo confundiría con una sesión caducada. Se traducen a errores propios.
+  if (typeof error.type === 'string' && error.type.startsWith('Stripe')) {
+    if (error.type === 'StripeCardError') {
+      statusCode = 402;
+      code = 'PAYMENT_DECLINED';
+      message = error.message || 'El pago ha sido rechazado';
+    } else {
+      statusCode = 502;
+      code = 'PAYMENT_PROVIDER_ERROR';
+      message = 'No se ha podido completar la operación con el proveedor de pagos. Inténtalo más tarde.';
+    }
+  }
+
   if (statusCode >= 500) {
     console.error(error);
   }

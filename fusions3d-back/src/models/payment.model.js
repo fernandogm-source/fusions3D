@@ -15,7 +15,7 @@ const paymentSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['pending', 'paid'],
+      enum: ['pending', 'paid', 'cancelled'],
       default: 'pending'
     },
     stripePaymentIntentId: {

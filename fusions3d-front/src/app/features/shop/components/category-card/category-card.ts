@@ -1,3 +1,4 @@
+import { MagicCard } from '../../../../shared/components/magic';
 import { Component, computed, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ShopCategory } from '../../../../core/models/shop.model';
@@ -6,7 +7,7 @@ import { placeholderImage } from '../../../../shared/utils/placeholder-image.uti
 /** Card de categoría para el home. Enlaza al catálogo filtrado por esa categoría. */
 @Component({
   selector: 'app-category-card',
-  imports: [RouterLink],
+  imports: [RouterLink, MagicCard],
   templateUrl: './category-card.html',
 })
 export class CategoryCard {

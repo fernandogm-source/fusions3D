@@ -95,3 +95,20 @@ test('un error de dominio conserva su código y mensaje', () => {
   assert.equal(res.body.error.code, 'CART_EMPTY');
   assert.equal(res.body.error.message, 'El carrito está vacío');
 });
+
+test('un error de autenticación de Stripe se devuelve como 502 sin el mensaje de Stripe', () => {
+  const Stripe = require('stripe');
+  const res = call(new Stripe.errors.StripeAuthenticationError({ message: 'Invalid API Key provided: sk_test_***', statusCode: 401 }));
+
+  assert.equal(res.statusCode, 502);
+  assert.equal(res.body.error.code, 'PAYMENT_PROVIDER_ERROR');
+  assert.ok(!res.body.error.message.includes('sk_test'));
+});
+
+test('una tarjeta rechazada por Stripe se devuelve como 402 PAYMENT_DECLINED', () => {
+  const Stripe = require('stripe');
+  const res = call(new Stripe.errors.StripeCardError({ message: 'Your card was declined.', code: 'card_declined' }));
+
+  assert.equal(res.statusCode, 402);
+  assert.equal(res.body.error.code, 'PAYMENT_DECLINED');
+});

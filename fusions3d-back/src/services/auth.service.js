@@ -15,6 +15,7 @@ const { AppError } = require('../utils/app.error');
 
 const INVALID_CREDENTIALS = 'Email o contraseña incorrectos';
 const SESSION_EXPIRED = 'Tu sesión ha expirado. Inicia sesión de nuevo.';
+const ROTATION_GRACE_MS = 10 * 1000;
 
 let dummyHashPromise;
 
@@ -78,18 +79,22 @@ class AuthService {
       throw new AppError(SESSION_EXPIRED, 401, 'SESSION_EXPIRED');
     }
 
-    const stored = await refreshTokenRepository.findActive(payload.jti);
-    if (!stored || String(stored.userId) !== payload.sub) {
-      throw new AppError(SESSION_EXPIRED, 401, 'SESSION_EXPIRED');
-    }
-
     const user = await repository.findActiveById(payload.sub);
     const role = user?.role;
     if (!role || !role.isActive || role.deletedAt) {
       throw new AppError(SESSION_EXPIRED, 401, 'SESSION_EXPIRED');
     }
 
-    await refreshTokenRepository.revoke(payload.jti);
+    // Búsqueda y revocación en una sola operación: un mismo token solo puede renovarse una vez.
+    const consumed = await refreshTokenRepository.consume(payload.jti, user._id);
+    if (!consumed) {
+      if (await refreshTokenRepository.wasRecentlyRotated(payload.jti, user._id, ROTATION_GRACE_MS)) {
+        // Otra petición (p. ej. otra pestaña) acaba de renovar con este token: la sesión sigue viva.
+        throw new AppError('La sesión ya se ha renovado', 409, 'REFRESH_TOKEN_ROTATED');
+      }
+      throw new AppError(SESSION_EXPIRED, 401, 'SESSION_EXPIRED');
+    }
+
     const tokens = await this.issueTokens(user._id, role._id);
 
     return {

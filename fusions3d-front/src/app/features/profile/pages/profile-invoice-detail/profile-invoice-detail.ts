@@ -18,9 +18,10 @@ import { AuthStore } from '../../../../core/store/auth.store';
 import { CartStore } from '../../../../core/store/cart.store';
 import { ErrorState } from '../../../../shared/components/error-state/error-state';
 import { PageHeader } from '../../../../shared/components/page-header/page-header';
-import { showSuccessDialog } from '../../../../shared/utils/alert.util';
+import { confirmAction, showSuccess, showSuccessDialog } from '../../../../shared/utils/alert.util';
 import { getErrorMessage } from '../../../../shared/utils/error-message.util';
 import { formatPrecio } from '../../../../shared/utils/format.util';
+import { orderStatusBadge, orderStatusLabel, ticketStatusLabel } from '../../../../shared/utils/order-status.util';
 import { placeholderImage } from '../../../../shared/utils/placeholder-image.util';
 
 const STRIPE_FIELD_STYLE = {
@@ -76,7 +77,11 @@ export class ProfileInvoiceDetailPage {
   protected readonly error = signal<string | null>(null);
   protected readonly paying = signal(false);
   protected readonly payError = signal<string | null>(null);
+  protected readonly cancelling = signal(false);
   protected readonly price = formatPrecio;
+  protected readonly statusLabel = orderStatusLabel;
+  protected readonly statusBadge = orderStatusBadge;
+  protected readonly ticketLabel = ticketStatusLabel;
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.destroyFields());
@@ -136,6 +141,30 @@ export class ProfileInvoiceDetailPage {
       this.payError.set(getErrorMessage(error));
     } finally {
       this.paying.set(false);
+    }
+  }
+
+  /** Cancela el pedido pendiente tras confirmarlo. Si ya estaba pagado, se recarga para mostrarlo. */
+  protected async cancelOrder(): Promise<void> {
+    const data = this.invoice();
+    if (!data || this.cancelling() || this.paying()) return;
+
+    const confirmed = await confirmAction({
+      title: 'Cancelar pedido',
+      text: `Se cancelará el pedido ${data.order.code} y no se podrá pagar.`,
+      confirmText: 'Cancelar pedido',
+    });
+    if (!confirmed) return;
+
+    this.cancelling.set(true);
+    try {
+      this.invoice.set(await this.service.cancelOrder(data.order.id));
+      showSuccess(`El pedido ${data.order.code} se ha cancelado.`);
+    } catch {
+      // El errorInterceptor ya muestra el aviso; se recarga por si el estado cambió (p. ej. ya pagado).
+      void this.load();
+    } finally {
+      this.cancelling.set(false);
     }
   }
 

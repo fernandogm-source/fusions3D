@@ -40,6 +40,7 @@ let stripeIntents;
 let stripeCreateCalls;
 let originalCreate;
 let originalRetrieve;
+let originalCancel;
 
 function installStripeFake() {
   stripeIntents = new Map();
@@ -69,6 +70,26 @@ function installStripeFake() {
     if (!intent) throw new Error(`No such payment_intent: ${id}`);
     return intent;
   };
+
+  stripeClient.cancelPaymentIntent = async (id) => {
+    const intent = stripeIntents.get(id);
+    if (!intent) throw new Error(`No such payment_intent: ${id}`);
+    intent.status = 'canceled';
+    return intent;
+  };
+}
+
+/** Silencia console.error/warn durante `fn` (los casos que alertan a propósito). */
+async function quietly(fn) {
+  const { error, warn } = console;
+  console.error = () => {};
+  console.warn = () => {};
+  try {
+    return await fn();
+  } finally {
+    console.error = error;
+    console.warn = warn;
+  }
 }
 
 async function seed() {
@@ -185,6 +206,7 @@ before(async () => {
 
   originalCreate = stripeClient.createPaymentIntent;
   originalRetrieve = stripeClient.retrievePaymentIntent;
+  originalCancel = stripeClient.cancelPaymentIntent;
   installStripeFake();
 
   server = app.listen(0);
@@ -195,6 +217,7 @@ before(async () => {
 after(async () => {
   stripeClient.createPaymentIntent = originalCreate;
   stripeClient.retrievePaymentIntent = originalRetrieve;
+  stripeClient.cancelPaymentIntent = originalCancel;
   await new Promise((resolve) => server.close(resolve));
   await mongoose.disconnect();
   await mongod.stop();
@@ -489,14 +512,68 @@ test('un webhook con importe distinto se ignora y no marca el pedido como pagado
   const stored = stripeIntents.get(intent.body.data.paymentIntentId);
   markSucceeded(stored.id);
 
-  const { status, body } = await sendWebhook(webhookEvent('payment_intent.succeeded', {
+  const { status, body } = await quietly(() => sendWebhook(webhookEvent('payment_intent.succeeded', {
     ...stored,
     amount: 1
-  }));
+  })));
 
   assert.equal(status, 200);
   assert.equal(body.data.ignored, 'PAYMENT_INTENT_MISMATCH');
   assert.equal((await Order.findById(order.id).lean()).status, 'pending');
+  assert.equal((await Payment.findOne({ orderId: order.id }).lean()).status, 'pending');
+});
+
+test('un evento con livemode distinto al de la clave configurada se ignora', async () => {
+  await resetData();
+  const order = await createPendingOrder(tokenAna, 1);
+  const intent = await request('POST', `/api/payments/${order.id}/intent`, tokenAna);
+  const stored = stripeIntents.get(intent.body.data.paymentIntentId);
+  markSucceeded(stored.id);
+
+  const event = { ...webhookEvent('payment_intent.succeeded', stored), livemode: true };
+  const { status, body } = await quietly(() => sendWebhook(event));
+
+  assert.equal(status, 200);
+  assert.equal(body.data.ignored, 'LIVEMODE_MISMATCH');
+  assert.equal((await Order.findById(order.id).lean()).status, 'pending');
+});
+
+test('si el PaymentIntent no llegó a guardarse, el webhook lo recupera por metadatos', async () => {
+  await resetData();
+  const order = await createPendingOrder(tokenAna, 1);
+  const intent = await request('POST', `/api/payments/${order.id}/intent`, tokenAna);
+  const stored = stripeIntents.get(intent.body.data.paymentIntentId);
+  markSucceeded(stored.id);
+  await Payment.updateOne({ orderId: order.id }, { $unset: { stripePaymentIntentId: 1 } });
+
+  const { status, body } = await sendWebhook(webhookEvent('payment_intent.succeeded', stored));
+
+  assert.equal(status, 200);
+  assert.equal(body.data.settled, true);
+  assert.equal((await Order.findById(order.id).lean()).status, 'paid');
+  assert.equal((await Payment.findOne({ orderId: order.id }).lean()).stripePaymentIntentId, stored.id);
+});
+
+test('los metadatos no reasignan un pago que ya tiene otro PaymentIntent', async () => {
+  await resetData();
+  const order = await createPendingOrder(tokenAna, 1);
+  const intent = await request('POST', `/api/payments/${order.id}/intent`, tokenAna);
+  const stored = stripeIntents.get(intent.body.data.paymentIntentId);
+
+  const { status, body } = await quietly(() => sendWebhook(webhookEvent('payment_intent.succeeded', {
+    ...stored,
+    id: 'pi_other',
+    status: 'succeeded'
+  })));
+
+  assert.equal(status, 200);
+  assert.equal(body.data.ignored, 'PAYMENT_INTENT_UNKNOWN');
+  assert.equal((await Order.findById(order.id).lean()).status, 'pending');
+});
+
+test('una petición GET al webhook devuelve 405', async () => {
+  const response = await fetch(`${baseUrl}/api/payments/webhook`);
+  assert.equal(response.status, 405);
 });
 
 test('sin STRIPE_WEBHOOK_SECRET el webhook devuelve 503', async () => {
@@ -517,5 +594,115 @@ test('sin STRIPE_WEBHOOK_SECRET el webhook devuelve 503', async () => {
     assert.equal((await Order.findById(order.id).lean()).status, 'pending');
   } finally {
     process.env.STRIPE_WEBHOOK_SECRET = secret;
+  }
+});
+
+test('cancelar un pedido pendiente sin intento lo marca cancelado junto a pago y ticket', async () => {
+  await resetData();
+  const order = await createPendingOrder(tokenAna, 1);
+
+  const { status, body } = await request('POST', `/api/checkout/orders/${order.id}/cancel`, tokenAna);
+
+  assert.equal(status, 200);
+  assert.equal(body.data.order.status, 'cancelled');
+  assert.equal((await Order.findById(order.id).lean()).status, 'cancelled');
+  assert.equal((await Payment.findOne({ orderId: order.id }).lean()).status, 'cancelled');
+  assert.equal((await Ticket.findOne({ orderId: order.id }).lean()).status, 'cancelled');
+});
+
+test('cancelar un pedido con intento cancela también el PaymentIntent en Stripe', async () => {
+  await resetData();
+  const order = await createPendingOrder(tokenAna, 1);
+  const intent = await request('POST', `/api/payments/${order.id}/intent`, tokenAna);
+
+  const { status } = await request('POST', `/api/checkout/orders/${order.id}/cancel`, tokenAna);
+
+  assert.equal(status, 200);
+  assert.equal(stripeIntents.get(intent.body.data.paymentIntentId).status, 'canceled');
+});
+
+test('tras cancelar el pedido pendiente se puede volver a hacer checkout', async () => {
+  await resetData();
+  const order = await createPendingOrder(tokenAna, 1);
+  await request('POST', `/api/checkout/orders/${order.id}/cancel`, tokenAna);
+
+  await fillCart(tokenAna, variantA._id, 1);
+  const { status } = await request('POST', '/api/checkout', tokenAna);
+
+  assert.equal(status, 201);
+  assert.equal(await Order.countDocuments({ status: 'pending' }), 1);
+});
+
+test('si Stripe ya cobró el pedido, cancelar lo marca pagado y devuelve 409', async () => {
+  await resetData();
+  const order = await createPendingOrder(tokenAna, 1);
+  const intent = await request('POST', `/api/payments/${order.id}/intent`, tokenAna);
+  markSucceeded(intent.body.data.paymentIntentId);
+
+  const { status, body } = await request('POST', `/api/checkout/orders/${order.id}/cancel`, tokenAna);
+
+  assert.equal(status, 409);
+  assert.equal(body.error.code, 'ORDER_ALREADY_PAID');
+  assert.equal((await Order.findById(order.id).lean()).status, 'paid');
+});
+
+test('no se puede cancelar un pedido pagado, ya cancelado o de otro usuario', async () => {
+  await resetData();
+  const order = await createPendingOrder(tokenAna, 1);
+
+  const other = await request('POST', `/api/checkout/orders/${order.id}/cancel`, tokenLuis);
+  assert.equal(other.status, 404);
+
+  await request('POST', `/api/checkout/orders/${order.id}/cancel`, tokenAna);
+  const again = await request('POST', `/api/checkout/orders/${order.id}/cancel`, tokenAna);
+  assert.equal(again.status, 409);
+  assert.equal(again.body.error.code, 'ORDER_NOT_PENDING');
+});
+
+test('el webhook de un pedido cancelado se ignora y no lo marca como pagado', async () => {
+  await resetData();
+  const order = await createPendingOrder(tokenAna, 1);
+  const intent = await request('POST', `/api/payments/${order.id}/intent`, tokenAna);
+  const stored = stripeIntents.get(intent.body.data.paymentIntentId);
+  await request('POST', `/api/checkout/orders/${order.id}/cancel`, tokenAna);
+  stored.status = 'succeeded';
+
+  const { status, body } = await quietly(() => sendWebhook(webhookEvent('payment_intent.succeeded', stored)));
+
+  assert.equal(status, 200);
+  assert.equal(body.data.ignored, 'ORDER_CANCELLED');
+  assert.equal((await Order.findById(order.id).lean()).status, 'cancelled');
+  assert.equal((await Payment.findOne({ orderId: order.id }).lean()).status, 'cancelled');
+});
+
+test('confirmar un pedido cancelado devuelve 409', async () => {
+  await resetData();
+  const order = await createPendingOrder(tokenAna, 1);
+  await request('POST', `/api/payments/${order.id}/intent`, tokenAna);
+  await request('POST', `/api/checkout/orders/${order.id}/cancel`, tokenAna);
+
+  const { status, body } = await request('POST', `/api/payments/${order.id}/confirm`, tokenAna);
+
+  assert.equal(status, 409);
+  assert.equal(body.error.code, 'ORDER_CANCELLED');
+});
+
+test('un error de Stripe al crear el intento se devuelve como 502, no con el estado de Stripe', async () => {
+  await resetData();
+  const order = await createPendingOrder(tokenAna, 1);
+  const fakeCreate = stripeClient.createPaymentIntent;
+  stripeClient.createPaymentIntent = async () => {
+    throw new Stripe.errors.StripeAuthenticationError({ message: 'Invalid API Key provided', statusCode: 401 });
+  };
+
+  const originalError = console.error;
+  console.error = () => {};
+  try {
+    const { status, body } = await request('POST', `/api/payments/${order.id}/intent`, tokenAna);
+    assert.equal(status, 502);
+    assert.equal(body.error.code, 'PAYMENT_PROVIDER_ERROR');
+  } finally {
+    console.error = originalError;
+    stripeClient.createPaymentIntent = fakeCreate;
   }
 });

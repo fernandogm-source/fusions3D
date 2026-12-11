@@ -51,7 +51,7 @@ async function seed() {
     { entityType: 'Print', entityId: soporte._id, imageUrl: 'https://img.test/portada.jpg', altText: 'Portada', position: 0, isCover: true, status: 'published', isActive: true }
   ]);
 
-  const role = await Role.create({ name: 'customer' });
+  const role = await Role.create({ name: 'USER' });
   const ana = await User.create({ email: 'ana@test.com', username: 'ana', passwordHash: 'hash', role: role._id });
   const luis = await User.create({ email: 'luis@test.com', username: 'luis', passwordHash: 'hash', role: role._id });
 

@@ -1,3 +1,4 @@
+import { AuroraText, BorderBeam } from '../../../../shared/components/magic';
 import { Component, inject, signal } from '@angular/core';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, ValidatorFn, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
@@ -13,7 +14,7 @@ const passwordsMatch: ValidatorFn = (group: AbstractControl): ValidationErrors |
 };
 
 /** Formulario de registro de clientes. Tras crear la cuenta se redirige al login. */
-@Component({ selector: 'app-register', imports: [ReactiveFormsModule, RouterLink], templateUrl: './register.html' })
+@Component({ selector: 'app-register', imports: [ReactiveFormsModule, RouterLink, AuroraText, BorderBeam], templateUrl: './register.html' })
 export class RegisterPage {
   private readonly fb = inject(FormBuilder).nonNullable;
   private readonly authService = inject(AuthService);
