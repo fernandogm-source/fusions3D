@@ -1,3 +1,4 @@
+import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
 import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -9,6 +10,17 @@ import {
   ImpresionCreatePayload,
   ImpresionStatus,
 } from '../../../../core/models/impresion.model';
+
+/** Imagen en edición: el orden de la lista es su posición en la ficha y en el catálogo. */
+interface ImageDraft {
+  /** Identificador local para que Angular siga cada fila al reordenar. */
+  key: number;
+  imageUrl: string;
+  altText: string;
+  isCover: boolean;
+}
+
+const ALT_MAX = 150;
 import { ImpresionesService } from '../../../../core/services/impresiones.service';
 import {
   getControlErrorMessage,
@@ -22,7 +34,7 @@ import { showError } from '../../../../shared/utils/alert.util';
  */
 @Component({
   selector: 'app-impresion-form',
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [ReactiveFormsModule, RouterLink, CdkDropList, CdkDrag, CdkDragHandle],
   templateUrl: './impresion-form.html',
 })
 export class ImpresionForm {
@@ -39,7 +51,9 @@ export class ImpresionForm {
 
   readonly formSubmit = output<ImpresionCreatePayload>();
   protected readonly categories = signal<PrintCategory[]>([]);
-  protected readonly imageUrls = signal<string[]>([]);
+  protected readonly images = signal<ImageDraft[]>([]);
+  protected readonly altMax = ALT_MAX;
+  private nextKey = 0;
   protected readonly generatingDescription = signal(false);
 
   protected readonly statusOptions = computed<{ value: ImpresionStatus; label: string }[]>(() => {
@@ -74,11 +88,15 @@ export class ImpresionForm {
           categoryId: typeof value.categoryId === 'string' ? value.categoryId : value.categoryId?._id ?? '',
           status: value.status,
         });
-        this.imageUrls.set(
-          [...(value.images ?? [])]
-            .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
-            .map((image) => image.imageUrl),
-        );
+        const sorted = [...(value.images ?? [])].sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+        const coverIndex = Math.max(0, sorted.findIndex((image) => image.isCover));
+        this.images.set(sorted.map((image, index) => ({
+          key: this.nextKey++,
+          imageUrl: image.imageUrl,
+          // El texto por defecto (el nombre de la impresión) se deja vacío para que se vea que falta.
+          altText: image.altText && image.altText !== value.name ? image.altText : '',
+          isCover: index === coverIndex,
+        })));
       }
     });
   }
@@ -120,17 +138,51 @@ export class ImpresionForm {
       .finally(() => this.generatingDescription.set(false));
   }
 
-  protected addImageUrl(): void {
-    this.imageUrls.update((urls) => [...urls, '']);
+  protected addImage(): void {
+    this.images.update((images) => [
+      ...images,
+      { key: this.nextKey++, imageUrl: '', altText: '', isCover: images.length === 0 },
+    ]);
   }
 
-  protected updateImageUrl(index: number, event: Event): void {
+  protected updateImage(index: number, field: 'imageUrl' | 'altText', event: Event): void {
     const value = (event.target as HTMLInputElement).value;
-    this.imageUrls.update((urls) => urls.map((url, currentIndex) => currentIndex === index ? value : url));
+    this.images.update((images) => images.map((image, current) => (current === index ? { ...image, [field]: value } : image)));
   }
 
-  protected removeImageUrl(index: number): void {
-    this.imageUrls.update((urls) => urls.filter((_, currentIndex) => currentIndex !== index));
+  /** Solo puede haber una portada. */
+  protected setCover(index: number): void {
+    this.images.update((images) => images.map((image, current) => ({ ...image, isCover: current === index })));
+  }
+
+  protected removeImage(index: number): void {
+    this.images.update((images) => {
+      const next = images.filter((_, current) => current !== index);
+      // Si se quita la portada, pasa a serlo la primera.
+      if (next.length && !next.some((image) => image.isCover)) next[0] = { ...next[0], isCover: true };
+      return next;
+    });
+  }
+
+  /** Arrastrar y soltar para cambiar el orden. */
+  protected dropImage(event: CdkDragDrop<ImageDraft[]>): void {
+    if (event.previousIndex === event.currentIndex) return;
+    this.images.update((images) => {
+      const next = [...images];
+      moveItemInArray(next, event.previousIndex, event.currentIndex);
+      return next;
+    });
+  }
+
+  /** Alternativa al arrastre accesible con teclado. */
+  protected moveImage(index: number, offset: -1 | 1): void {
+    const target = index + offset;
+    if (target < 0 || target >= this.images().length) return;
+    this.images.update((images) => {
+      const next = [...images];
+      moveItemInArray(next, index, target);
+      return next;
+    });
   }
 
   protected isPreviewableUrl(value: string): boolean {
@@ -144,11 +196,22 @@ export class ImpresionForm {
     }
 
     const raw = this.form.getRawValue();
-    const images = this.imageUrls().map((url) => url.trim()).filter(Boolean);
-    if (images.some((url) => !this.isHttpUrl(url))) {
+    const drafts = this.images().filter((image) => image.imageUrl.trim());
+    if (drafts.some((image) => !this.isHttpUrl(image.imageUrl.trim()))) {
       showError('Introduce URLs de imagen válidas que empiecen por http:// o https://.');
       return;
     }
+    if (drafts.some((image) => image.altText.trim().length > ALT_MAX)) {
+      showError(`El texto alternativo no puede superar los ${ALT_MAX} caracteres.`);
+      return;
+    }
+
+    const coverIndex = Math.max(0, drafts.findIndex((image) => image.isCover));
+    const images = drafts.map((image, index) => ({
+      imageUrl: image.imageUrl.trim(),
+      ...(image.altText.trim() ? { altText: image.altText.trim() } : {}),
+      isCover: index === coverIndex,
+    }));
 
     const payload: ImpresionCreatePayload = {
       name: raw.name.trim(),

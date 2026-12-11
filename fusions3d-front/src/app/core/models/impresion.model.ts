@@ -23,6 +23,13 @@ export interface Impresion {
   dependencyIssues?: DependencyIssue[];
 }
 
+/** Imagen de una impresión al guardarla: el orden del array es su posición. */
+export interface ImpresionImagePayload {
+  imageUrl: string;
+  altText?: string;
+  isCover?: boolean;
+}
+
 /**
  * Datos necesarios para crear una impresión.
  */
@@ -31,7 +38,7 @@ export interface ImpresionCreatePayload {
   description: string;
   categoryId: string;
   status?: ImpresionStatus;
-  images?: string[];
+  images?: ImpresionImagePayload[];
 }
 
 /**

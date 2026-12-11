@@ -7,7 +7,7 @@ import {
   ImpresionDescription,
   ImpresionUpdatePayload,
 } from '../models/impresion.model';
-import { CatalogPageQuery, Page } from '../models/page.model';
+import { AdminPageQuery, BulkAction, BulkResult, Page, toPageParams } from '../models/page.model';
 import { ApiService } from './api.service';
 
 /** La generación con IA puede tardar más que el timeout general de la API. */
@@ -26,11 +26,12 @@ export class ImpresionesService {
     return this.api.get<Impresion[]>(this.resource);
   }
 
-  getPage(query: CatalogPageQuery): Observable<Page<Impresion>> {
-    const params: Record<string, string | number> = { view: query.view, page: query.page, limit: query.limit };
-    if (query.search) params['search'] = query.search;
+  getPage(query: AdminPageQuery): Observable<Page<Impresion>> {
+    return this.api.get<Page<Impresion>>(`${this.resource}/page`, toPageParams(query), { silent: true });
+  }
 
-    return this.api.get<Page<Impresion>>(`${this.resource}/page`, params, { silent: true });
+  bulk(ids: string[], action: BulkAction): Observable<BulkResult> {
+    return this.api.patch<BulkResult>(`${this.resource}/bulk`, { ids, action });
   }
 
   getActive(): Observable<Impresion[]> {

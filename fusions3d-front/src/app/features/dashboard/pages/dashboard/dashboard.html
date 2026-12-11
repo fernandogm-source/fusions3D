@@ -2,66 +2,196 @@
   <app-page-header
     eyebrow="Inicio"
     [title]="'Hola, ' + username()"
-    description="Resumen del catálogo y de la administración de Fusions3D."
-  />
-
-  @if (loading()) {
-    <div class="card p-10 text-center text-ink-muted">Cargando resumen…</div>
-  } @else if (error()) {
-    <app-error-state title="No se pudo cargar el resumen" [message]="error()!" (retry)="retry()" />
-  } @else {
-    <div class="grid gap-5 sm:grid-cols-2">
-      <div class="card relative overflow-hidden p-6">
-        <div class="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-brand/15 blur-3xl" aria-hidden="true"></div>
-        <p class="text-sm font-medium text-ink-muted">Registros totales</p>
-        <p class="mt-2 font-display text-5xl font-bold tabular-nums text-ink">{{ totalRecords() }}</p>
-      </div>
-      <div class="card relative overflow-hidden p-6">
-        <div class="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-success/15 blur-3xl" aria-hidden="true"></div>
-        <p class="text-sm font-medium text-ink-muted">Activos ahora</p>
-        <p class="mt-2 font-display text-5xl font-bold tabular-nums text-success">{{ activeRecords() }}</p>
-      </div>
-    </div>
-
-    <div class="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-      @for (counter of counters(); track counter.label) {
-        <a [routerLink]="counter.link" class="card card-interactive group relative flex flex-col gap-5 overflow-hidden p-6">
-          <span class="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-brand to-brand-light opacity-60 transition-opacity group-hover:opacity-100" aria-hidden="true"></span>
-          <div class="flex items-center justify-between">
-            <span class="grid h-10 w-10 place-items-center rounded-xl bg-brand/10 text-brand-light ring-1 ring-inset ring-brand/20">
-              @switch (counter.icon) {
-                @case ('catalog') {
-                  <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z" /></svg>
-                }
-                @case ('tag') {
-                  <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9.568 3H5.25A2.25 2.25 0 003 5.25v4.318c0 .597.237 1.17.659 1.591l9.581 9.581c.699.699 1.78.872 2.607.33a18.095 18.095 0 005.223-5.223c.542-.827.369-1.908-.33-2.607L11.16 3.66A2.25 2.25 0 009.568 3z" /></svg>
-                }
-                @case ('layers') {
-                  <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6.429 9.75L2.25 12l4.179 2.25m0-4.5l5.571 3 5.571-3m-11.142 0L2.25 7.5 12 2.25l9.75 5.25-4.179 2.25m0 0L21.75 12l-4.179 2.25m0 0l4.179 2.25L12 21.75 2.25 16.5l4.179-2.25m11.142 0l-5.571 3-5.571-3" /></svg>
-                }
-                @case ('cube') {
-                  <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 7.5l-9-5.25L3 7.5m18 0l-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9" /></svg>
-                }
-                @case ('shield') {
-                  <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z" /></svg>
-                }
-                @case ('users') {
-                  <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z" /></svg>
-                }
-              }
-            </span>
-            <span class="text-xs font-medium text-brand-light opacity-0 transition-opacity duration-300 group-hover:opacity-100">Ver →</span>
-          </div>
-          <div>
-            <p class="text-sm font-medium text-ink-muted">{{ counter.label }}</p>
-            <p class="mt-1 font-display text-4xl font-bold tabular-nums text-ink">{{ counter.total }}</p>
-          </div>
-          <div class="flex flex-wrap gap-2">
-            <span class="badge badge-success">{{ counter.active }} activos</span>
-            <span class="badge badge-muted">{{ counter.total - counter.active }} inactivos</span>
-          </div>
-        </a>
+    description="Ventas, pedidos y estado del catálogo de Fusions3D."
+  >
+    <div class="flex rounded-lg border border-line bg-surface p-1" role="group" aria-label="Periodo">
+      @for (option of ranges; track option.value) {
+        <button
+          type="button"
+          class="rounded-md px-3 py-1.5 text-sm font-medium transition-colors"
+          [class]="range() === option.value ? 'bg-elevated text-ink shadow-[inset_0_0_0_1px_var(--color-line-strong)]' : 'text-ink-muted hover:text-ink'"
+          [attr.aria-pressed]="range() === option.value"
+          (click)="setRange(option.value)"
+        >{{ option.label }}</button>
       }
+    </div>
+  </app-page-header>
+
+  @if (!stats() && loading()) {
+    <div class="grid gap-5 sm:grid-cols-2 xl:grid-cols-4" aria-busy="true">
+      @for (i of [1, 2, 3, 4]; track i) { <div class="card h-32 animate-pulse bg-elevated/40"></div> }
+    </div>
+    <div class="card h-80 animate-pulse bg-elevated/40"></div>
+  } @else if (error() && !stats()) {
+    <app-error-state title="No se pudo cargar el resumen" [message]="error()!" (retry)="retry()" />
+  } @else if (stats(); as s) {
+    <div class="flex flex-col gap-8 transition-opacity" [class.opacity-60]="loading()" [attr.aria-busy]="loading()">
+      <!-- KPIs -->
+      <div class="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+        <app-kpi-card label="Ingresos" [kpi]="s.kpis.revenue" format="currency" tone="brand" />
+        <app-kpi-card label="Pedidos pagados" [kpi]="s.kpis.paidOrders" tone="success" />
+        <app-kpi-card label="Ticket medio" [kpi]="s.kpis.averageOrder" format="currency" />
+        <app-kpi-card label="Clientes nuevos" [kpi]="s.kpis.newUsers" tone="success" />
+        <app-kpi-card label="Margen estimado" [kpi]="s.kpis.estimatedProfit" format="currency" tone="success" [showChange]="false" hint="Ventas − coste de fabricación − descuentos" />
+        <app-kpi-card label="Descuentos concedidos" [kpi]="s.kpis.discounts" format="currency" tone="warning" [inverse]="true" />
+        <app-kpi-card label="Pedidos creados" [kpi]="s.kpis.orders" />
+        <a routerLink="/admin/orders" [queryParams]="{ status: 'paid', fulfillmentStatus: 'unfulfilled' }" class="card card-interactive flex flex-col gap-2 p-5" [class.ring-1]="s.fulfillment.count > 0" [class.ring-warning]="s.fulfillment.count > 0">
+          <p class="text-sm font-medium text-ink-muted">Por preparar o enviar</p>
+          <p class="font-display text-3xl font-bold tabular-nums" [class]="s.fulfillment.count ? 'text-warning' : 'text-ink'">{{ s.fulfillment.count }}</p>
+          <p class="text-xs text-ink-faint">Pedidos pagados sin enviar · Ver →</p>
+        </a>
+      </div>
+
+      <!-- Gráficas -->
+      <div class="grid gap-6 xl:grid-cols-[1fr_22rem]">
+        <div class="card flex flex-col gap-2 p-5">
+          <h2 class="font-display text-base font-semibold text-ink">Ventas {{ s.sales.unit === 'month' ? 'por mes' : 'por día' }}</h2>
+          <apx-chart
+            [series]="salesSeries()"
+            [chart]="salesChart"
+            [xaxis]="salesXaxis()"
+            [yaxis]="salesYaxis"
+            [stroke]="salesStroke"
+            [fill]="salesFill"
+            [colors]="salesColors"
+            [grid]="grid"
+            [dataLabels]="noLabels"
+            [tooltip]="tooltip"
+            [legend]="legend"
+          />
+        </div>
+        <div class="card flex flex-col gap-2 p-5">
+          <h2 class="font-display text-base font-semibold text-ink">Estado de los pedidos</h2>
+          @if (statusTotal() > 0) {
+            <apx-chart
+              [series]="statusSeries()"
+              [chart]="donutChart"
+              [labels]="statusLabels"
+              [colors]="statusColors"
+              [plotOptions]="donutPlot"
+              [stroke]="donutStroke"
+              [legend]="donutLegend"
+              [dataLabels]="noLabels"
+              [tooltip]="tooltip"
+            />
+          } @else {
+            <p class="py-16 text-center text-sm text-ink-faint">Sin pedidos en este periodo.</p>
+          }
+          <dl class="grid grid-cols-4 gap-2 border-t border-line pt-3 text-center text-xs">
+            @for (step of ['unfulfilled', 'printing', 'shipped', 'delivered']; track step) {
+              <div>
+                <dt class="text-ink-faint">{{ fulfillmentLabel($any(step)) }}</dt>
+                <dd class="mt-0.5 text-base font-semibold tabular-nums text-ink">{{ $any(s.ordersByStatus.fulfillment)[step] }}</dd>
+              </div>
+            }
+          </dl>
+        </div>
+      </div>
+
+      <div class="grid gap-6 lg:grid-cols-2">
+        <!-- Más vendidos -->
+        <div class="card flex flex-col gap-4 p-5">
+          <h2 class="font-display text-base font-semibold text-ink">Más vendidos</h2>
+          @for (variant of s.topVariants; track variant.variantId; let index = $index) {
+            <div class="flex flex-col gap-1.5">
+              <div class="flex items-baseline justify-between gap-3 text-sm">
+                <span class="min-w-0 truncate text-ink"><span class="text-ink-faint">{{ index + 1 }}.</span> {{ variant.printName ?? 'Producto' }}{{ variant.color ? ' · ' + variant.color : '' }}</span>
+                <span class="shrink-0 tabular-nums text-ink-muted">{{ variant.units }} ud · <span class="text-ink">{{ price(variant.revenue) }}</span></span>
+              </div>
+              <div class="h-1.5 overflow-hidden rounded-full bg-elevated"><div class="h-full rounded-full bg-brand" [style.width.%]="(variant.revenue / topMaxRevenue()) * 100"></div></div>
+            </div>
+          } @empty {
+            <p class="text-sm text-ink-faint">Sin ventas en este periodo.</p>
+          }
+        </div>
+
+        <!-- Categorías -->
+        <div class="card flex flex-col gap-4 p-5">
+          <h2 class="font-display text-base font-semibold text-ink">Ventas por categoría</h2>
+          @for (category of s.topCategories; track category.categoryId) {
+            <div class="flex flex-col gap-1.5">
+              <div class="flex items-baseline justify-between gap-3 text-sm">
+                <span class="truncate text-ink">{{ category.name }}</span>
+                <span class="shrink-0 tabular-nums text-ink-muted">{{ category.units }} ud · <span class="text-ink">{{ price(category.revenue) }}</span></span>
+              </div>
+              <div class="h-1.5 overflow-hidden rounded-full bg-elevated"><div class="h-full rounded-full bg-success" [style.width.%]="(category.revenue / categoryMaxRevenue()) * 100"></div></div>
+            </div>
+          } @empty {
+            <p class="text-sm text-ink-faint">Sin ventas en este periodo.</p>
+          }
+        </div>
+
+        <!-- Pendientes de preparar -->
+        <div class="card flex flex-col gap-3 p-5">
+          <div class="flex items-center justify-between gap-3">
+            <h2 class="font-display text-base font-semibold text-ink">Pedidos más antiguos por preparar</h2>
+            <a routerLink="/admin/orders" [queryParams]="{ status: 'paid', fulfillmentStatus: 'unfulfilled' }" class="text-xs text-brand-light hover:underline">Ver todos</a>
+          </div>
+          @for (order of s.fulfillment.oldest; track order.id) {
+            <a [routerLink]="['/admin/orders', order.id]" class="flex items-center justify-between gap-3 rounded-lg p-2 hover:bg-elevated">
+              <div class="min-w-0">
+                <p class="font-mono text-sm text-ink">{{ order.code }}</p>
+                <p class="truncate text-xs text-ink-faint">{{ order.user?.username ?? '—' }} · {{ order.createdAt | date: 'dd/MM/yyyy' }}</p>
+              </div>
+              <span class="badge" [class]="fulfillmentBadge(order.fulfillmentStatus)">{{ fulfillmentLabel(order.fulfillmentStatus) }}</span>
+            </a>
+          } @empty {
+            <p class="text-sm text-ink-faint">Todo al día: no hay pedidos pendientes de enviar.</p>
+          }
+        </div>
+
+        <!-- Valoraciones -->
+        <div class="card flex flex-col gap-3 p-5">
+          <div class="flex items-center justify-between gap-3">
+            <h2 class="font-display text-base font-semibold text-ink">Valoraciones</h2>
+            <p class="text-sm text-ink-muted"><span class="font-semibold text-warning">{{ s.ratings.average || '—' }} ★</span> media de {{ s.ratings.total }} · {{ s.ratings.inPeriod }} en el periodo</p>
+          </div>
+          @for (review of s.ratings.latest; track review.id) {
+            <div class="rounded-lg border border-line p-3">
+              <div class="flex items-center justify-between gap-2 text-xs">
+                <span class="text-ink-muted">{{ review.username ?? 'Usuario' }} ·
+                  @if (review.printId) { <a [routerLink]="['/admin/reviews', review.printId]" class="text-ink hover:text-brand-light">{{ review.printName }}</a> } @else { {{ review.printName }} }
+                </span>
+                <span class="text-warning" [attr.aria-label]="review.rating + ' de 5 estrellas'">{{ stars(review.rating) }}</span>
+              </div>
+              <p class="mt-1 line-clamp-2 text-sm text-ink-muted">{{ review.comment }}</p>
+            </div>
+          } @empty {
+            <p class="text-sm text-ink-faint">Todavía no hay comentarios.</p>
+          }
+        </div>
+      </div>
+
+      @if (s.topCoupons.length) {
+        <div class="card flex flex-col gap-3 p-5">
+          <div class="flex items-center justify-between">
+            <h2 class="font-display text-base font-semibold text-ink">Cupones más usados</h2>
+            <a routerLink="/admin/coupons" class="text-xs text-brand-light hover:underline">Gestionar cupones</a>
+          </div>
+          <div class="flex flex-wrap gap-3">
+            @for (coupon of s.topCoupons; track coupon.couponId) {
+              <div class="rounded-lg border border-line px-4 py-2 text-sm">
+                <span class="font-mono font-semibold text-brand-light">{{ coupon.code }}</span>
+                <span class="ml-2 text-ink-muted">{{ coupon.uses }} uso{{ coupon.uses === 1 ? '' : 's' }} · −{{ price(coupon.discount) }}</span>
+              </div>
+            }
+          </div>
+        </div>
+      }
+
+      <!-- Catálogo -->
+      <div class="flex flex-col gap-3">
+        <h2 class="font-display text-base font-semibold text-ink">Catálogo y cuentas</h2>
+        <div class="grid gap-4 sm:grid-cols-3 xl:grid-cols-6">
+          @for (counter of catalog(); track counter.label) {
+            <a [routerLink]="counter.link" class="card card-interactive flex flex-col gap-1 p-4">
+              <p class="text-xs font-medium text-ink-muted">{{ counter.label }}</p>
+              <p class="font-display text-2xl font-bold tabular-nums text-ink">{{ counter.total }}</p>
+              <p class="text-xs text-ink-faint">{{ counter.active }} activos</p>
+            </a>
+          }
+        </div>
+      </div>
     </div>
   }
 </section>

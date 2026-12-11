@@ -1,39 +1,71 @@
-<section class="page-enter flex flex-col gap-8">
+<section class="page-enter flex flex-col gap-8 pb-20">
   <app-page-header
     eyebrow="Administración"
-    [title]="store.trashView() ? 'Papelera de usuarios' : 'Usuarios'"
-    description="Gestiona las cuentas de acceso y sus roles."
+    [title]="trashView() ? 'Papelera de usuarios' : 'Usuarios'"
+    [description]="!loaded() ? 'Cargando usuarios…' : total() + (total() === 1 ? ' usuario' : ' usuarios') + (trashView() ? ' en la papelera' : '')"
   >
-    @if (store.trashView()) {
-      <button (click)="showTrash(false)" class="btn btn-secondary">Volver a usuarios</button>
+    @if (trashView()) {
+      <button type="button" (click)="setTrashView(false)" class="btn btn-secondary">Volver a usuarios</button>
     } @else {
-      <button (click)="showTrash(true)" class="btn btn-secondary">Papelera</button>
-      <button (click)="create()" class="btn btn-primary">+ Nuevo usuario</button>
+      <button type="button" (click)="setTrashView(true)" class="btn btn-secondary">Papelera</button>
+      <a routerLink="/admin/users/nuevo" class="btn btn-primary">+ Nuevo usuario</a>
     }
   </app-page-header>
 
-  @if (store.loading()) {
-    <div class="card p-10 text-center text-ink-muted">Cargando usuarios…</div>
-  } @else if (store.error()) {
-    <app-error-state title="No se pudieron cargar los usuarios" [message]="store.error()!" (retry)="retry()" />
-  } @else if (!store.items().length) {
+  <div class="flex flex-wrap items-end gap-3">
+    <div class="w-full max-w-sm">
+      <app-search-input [value]="search()" placeholder="Email, usuario o nombre…" (valueChange)="onSearch($event)" />
+    </div>
+    <label class="flex flex-col gap-1.5 text-sm text-ink-muted">
+      Rol
+      <select class="input !w-40" [value]="filters()['roleId'] || ''" (change)="setFilter('roleId', $any($event.target).value)">
+        <option value="">Todos</option>
+        @for (role of roles.items(); track role._id) {
+          <option [value]="role._id">{{ role.name }}</option>
+        }
+      </select>
+    </label>
+    @if (!trashView()) {
+      <label class="flex flex-col gap-1.5 text-sm text-ink-muted">
+        Estado
+        <select class="input !w-36" [value]="filters()['isActive'] || ''" (change)="setFilter('isActive', $any($event.target).value)">
+          <option value="">Todos</option>
+          <option value="true">Activos</option>
+          <option value="false">Inactivos</option>
+        </select>
+      </label>
+    }
+    @if (hasFilters()) {
+      <button type="button" class="btn btn-ghost" (click)="clearFilters()">Limpiar filtros</button>
+    }
+  </div>
+
+  @if (!loaded() && !error()) {
+    <app-table-skeleton [rows]="6" />
+  } @else if (error() && !items().length) {
+    <app-error-state title="No se pudieron cargar los usuarios" [message]="error()!" (retry)="retry()" />
+  } @else if (!items().length) {
     <app-empty-state
-      [title]="store.trashView() ? 'La papelera está vacía' : 'Todavía no hay usuarios'"
-      [message]="store.trashView() ? 'Los usuarios eliminados aparecerán aquí.' : 'Crea cuentas para gestionar los usuarios de la tienda.'"
-    >
-      @if (!store.trashView()) {
-        <button (click)="create()" class="btn btn-primary">Crear usuario</button>
-      }
-    </app-empty-state>
+      [title]="hasFilters() ? 'Sin resultados' : trashView() ? 'La papelera está vacía' : 'Todavía no hay usuarios'"
+      [message]="hasFilters() ? 'Ningún usuario coincide con los filtros.' : trashView() ? 'Los usuarios eliminados aparecerán aquí.' : 'Crea el primer usuario.'"
+    />
   } @else {
     <app-user-table
-      [users]="store.items()"
-      [roles]="roles.items()"
+      [users]="items()"
       [currentUserId]="auth.user()?.id ?? null"
-      [trashView]="store.trashView()"
+      [trashView]="trashView()"
+      [selectedIds]="selected()"
+      [sort]="sort()"
+      [dir]="dir()"
+      (toggleSelect)="toggleSelect($event)"
+      (toggleAll)="toggleAll()"
+      (sortChange)="onSort($event)"
       (remove)="remove($event)"
       (toggleActive)="toggle($event)"
       (restore)="restore($event)"
     />
+    <app-pagination [page]="page()" [totalPages]="totalPages()" (pageChange)="onPage($event)" />
   }
+
+  <app-bulk-action-bar [count]="selectedCount()" [trashView]="trashView()" [busy]="bulkBusy()" (action)="runBulk($event)" (clear)="clearSelection()" />
 </section>

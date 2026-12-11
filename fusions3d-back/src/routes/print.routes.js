@@ -2,7 +2,7 @@ const express = require('express');
 const controller = require('../controllers/print.controller');
 const { validate } = require('../middlewares/validation.middleware');
 const { createPrintSchema, updatePrintSchema, describePrintSchema, activeSchema, idParamSchema, slugParamSchema } = require('../schemas/print.schema');
-const { catalogPageQuerySchema } = require('../schemas/catalog-page.schema');
+const { printPageQuerySchema, bulkActionSchema } = require('../schemas/catalog-page.schema');
 
 const router = express.Router();
 
@@ -10,7 +10,8 @@ router.get('/', controller.getAll);
 router.get('/soft-deleted', controller.getSoftDeleted);
 router.get('/active', controller.getActive);
 router.get('/inactive', controller.getInactive);
-router.get('/page', validate(catalogPageQuerySchema, 'query'), controller.getPage);
+router.get('/page', validate(printPageQuerySchema, 'query'), controller.getPage);
+router.patch('/bulk', validate(bulkActionSchema), controller.bulk);
 router.get('/slug/:slug', validate(slugParamSchema, 'params'), controller.getBySlug);
 router.post('/', validate(createPrintSchema), controller.create);
 router.post('/ai/describe', validate(describePrintSchema), controller.describeWithAi);

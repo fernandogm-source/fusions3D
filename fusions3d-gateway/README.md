@@ -44,6 +44,8 @@ Orden de arranque: backend (`fusions3d-back`, puerto 3000) y después el gateway
 
 - Las cookies de sesión (`fusions3d_access`, `fusions3d_refresh`) se reenvían sin cambios porque el gateway no altera los paths.
 - El gateway añade las cabeceras `X-Forwarded-For`, `X-Forwarded-Host` y `X-Forwarded-Proto`. Si hay un proxy delante, define `TRUST_PROXY`.
+- El backend usa la IP del cliente para los límites de peticiones y para la auditoría del panel. Para que vea la IP real y no la del gateway, define también `TRUST_PROXY` en `fusions3d-back` (p. ej. `1`, el gateway es un salto).
+- Las rutas nuevas del panel (`/api/coupons`, `/api/audit-logs`, `/api/admin/stats` y las descargas `invoice.pdf`) entran por el mismo prefijo `/api/*`: no hace falta configurarlas. Los PDF se reenvían tal cual, con su `Content-Type` y `Content-Disposition`.
 - CORS se gestiona en el gateway con `CORS_ORIGIN` y credenciales.
 - Para Stripe, no pongas `/api/payments/webhook` detrás de autenticación JWT; la firma del webhook la valida el backend con `STRIPE_WEBHOOK_SECRET`. En Stripe usa como endpoint la URL pública del gateway: `https://<dominio>/api/payments/webhook`.
 - El gateway no recibe ni muestra datos de tarjeta: Stripe Elements se comunica con Stripe y solo envía el resultado mediante el PaymentIntent.

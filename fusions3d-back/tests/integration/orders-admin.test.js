@@ -110,11 +110,12 @@ test('un rango con from posterior a to devuelve 400', async () => {
   assert.equal(body.error.code, 'VALIDATION_ERROR');
 });
 
-test('sin userId devuelve 400', async () => {
+test('sin userId lista los pedidos de todos los usuarios con su email', async () => {
   const { status, body } = await request('GET', '/api/orders', tokenAdmin);
 
-  assert.equal(status, 400);
-  assert.equal(body.error.code, 'VALIDATION_ERROR');
+  assert.equal(status, 200);
+  assert.equal(body.data.total, 3);
+  assert.ok(body.data.orders.every((order) => order.user?.email));
 });
 
 test('admin puede ver el detalle de un pedido de cualquier usuario', async () => {

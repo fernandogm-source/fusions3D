@@ -1,3 +1,4 @@
+const audit = require('./audit.service');
 const repository = require('../repositories/variant-review.repository');
 const shopRepository = require('../repositories/shop.repository');
 const aiService = require('./ai.service');
@@ -194,6 +195,18 @@ class VariantReviewService {
     }
 
     await repository.deleteById(reviewId);
+
+    // Solo se audita la moderación: cuando el admin borra el comentario de otra persona.
+    if (String(existing.userId) !== String(user.id)) {
+      await audit.record({
+        action: 'delete',
+        entity: 'Review',
+        entityId: reviewId,
+        before: { rating: existing.rating, comment: existing.comment, userId: existing.userId, variantId: existing.variantId },
+        entityLabel: `Comentario de ${existing.rating}★`
+      });
+    }
+
     const variant = await repository.findVariantById(existing.variantId);
     const stats = await repository.syncRatingStats(existing.variantId);
 

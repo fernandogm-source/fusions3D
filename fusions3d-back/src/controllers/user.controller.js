@@ -1,4 +1,5 @@
 const service = require('../services/user.service');
+const userOverviewService = require('../services/user-overview.service');
 
 class UserController {
   async getAll(req, res, next) {
@@ -95,6 +96,42 @@ class UserController {
     try {
       const result = await service.restore(req.params.id);
       res.status(200).json({ success: true, message: result.message, data: result.data });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getPage(req, res, next) {
+    try {
+      const data = await service.getPage(req.query);
+      res.status(200).json({ success: true, data });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async bulk(req, res, next) {
+    try {
+      const data = await service.bulk(req.body, req.user.id);
+      res.status(200).json({ success: true, data });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getOverview(req, res, next) {
+    try {
+      const data = await userOverviewService.getOverview(req.params.id);
+      res.status(200).json({ success: true, data });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async revokeSessions(req, res, next) {
+    try {
+      const result = await service.revokeSessions(req.params.id);
+      res.status(200).json({ success: true, message: result.message, data: result });
     } catch (error) {
       next(error);
     }

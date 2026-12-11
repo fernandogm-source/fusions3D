@@ -20,8 +20,8 @@ class PrintVariantRepository {
     return PrintVariant.countDocuments(filter);
   }
 
-  async findPage(filter, { skip, limit }) {
-    return PrintVariant.find(filter).sort({ sku: 1, _id: 1 }).skip(skip).limit(limit).populate(POPULATE).lean();
+  async findPage(filter, { skip, limit, sort = { sku: 1, _id: 1 } }) {
+    return PrintVariant.find(filter).sort(sort).skip(skip).limit(limit).populate(POPULATE).lean();
   }
 
   async findById(id) {

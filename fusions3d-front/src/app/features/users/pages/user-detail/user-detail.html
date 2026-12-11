@@ -1,0 +1,193 @@
+<section class="page-enter flex flex-col gap-8">
+  <a routerLink="/admin/users" class="w-fit text-sm text-ink-muted hover:text-ink">← Volver a usuarios</a>
+
+  @if (loading() && !data()) {
+    <div class="card p-10 text-center text-ink-muted" aria-busy="true">Cargando ficha…</div>
+  } @else if (error() && !data()) {
+    <app-error-state title="No se ha podido cargar el usuario" [message]="error()!" (retry)="retry()" />
+  } @else if (data(); as d) {
+    <app-page-header eyebrow="Usuario" [title]="d.profile?.name || d.user.username" [description]="d.user.email">
+      <a [routerLink]="['/admin/users', id, 'editar']" class="btn btn-secondary">Editar cuenta</a>
+    </app-page-header>
+
+    <div class="card flex flex-wrap items-center gap-5 p-5">
+      <app-user-avatar class="h-14 w-14 text-xl ring-1 ring-line-strong" [url]="d.profile?.avatarUrl" [initial]="initial()" />
+      <div class="flex min-w-0 flex-1 flex-col gap-1">
+        <p class="font-semibold text-ink">{{ d.user.username }}
+          @if (isSelf()) { <span class="badge badge-brand ml-1">Tú</span> }
+        </p>
+        <div class="flex flex-wrap gap-2">
+          <span class="badge" [class]="d.user.roleName === 'ADMIN' ? 'badge-brand' : 'badge-muted'">{{ d.user.roleName ?? 'Sin rol' }}</span>
+          @if (d.user.deletedAt) {
+            <span class="badge badge-danger">Eliminado</span>
+          } @else {
+            <span class="badge" [class]="d.user.isActive ? 'badge-success' : 'badge-muted'">{{ d.user.isActive ? 'Activo' : 'Inactivo' }}</span>
+          }
+          <span class="text-xs text-ink-faint">Alta el {{ d.user.createdAt | date: 'dd/MM/yyyy' }}</span>
+        </div>
+      </div>
+      <dl class="grid grid-cols-3 gap-6 text-center">
+        <div><dt class="text-xs text-ink-faint">Gastado</dt><dd class="font-display text-lg font-semibold text-brand-light">{{ price(d.orders.totalSpent) }}</dd></div>
+        <div><dt class="text-xs text-ink-faint">Pedidos pagados</dt><dd class="font-display text-lg font-semibold text-ink">{{ d.orders.paid }}</dd></div>
+        <div><dt class="text-xs text-ink-faint">Sesiones activas</dt><dd class="font-display text-lg font-semibold text-ink">{{ d.sessions.active }}</dd></div>
+      </dl>
+    </div>
+
+    <nav class="flex flex-wrap gap-1 border-b border-line" role="tablist" aria-label="Secciones de la ficha">
+      @for (item of tabs; track item.id) {
+        <button
+          type="button"
+          role="tab"
+          class="-mb-px border-b-2 px-4 py-2.5 text-sm font-medium transition-colors"
+          [class]="tab() === item.id ? 'border-brand text-ink' : 'border-transparent text-ink-muted hover:text-ink'"
+          [attr.aria-selected]="tab() === item.id"
+          (click)="selectTab(item.id)"
+        >{{ item.label }}</button>
+      }
+    </nav>
+
+    @switch (tab()) {
+      @case ('summary') {
+        <div class="grid gap-6 md:grid-cols-2">
+          <div class="card flex flex-col gap-3 p-5">
+            <h2 class="font-display text-base font-semibold text-ink">Contacto</h2>
+            <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+              <dt class="text-ink-muted">Nombre</dt><dd class="text-ink">{{ d.profile?.name ?? '—' }}</dd>
+              <dt class="text-ink-muted">Email</dt><dd class="text-ink">{{ d.user.email }}</dd>
+              <dt class="text-ink-muted">Teléfono</dt><dd class="text-ink">{{ d.profile?.phone || '—' }}</dd>
+              <dt class="text-ink-muted">Likes</dt><dd class="text-ink">{{ d.likesCount }}</dd>
+            </dl>
+          </div>
+          <div class="card flex flex-col gap-3 p-5">
+            <h2 class="font-display text-base font-semibold text-ink">Direcciones</h2>
+            @for (address of d.profile?.addresses ?? []; track address._id) {
+              <address class="rounded-lg border border-line p-3 text-sm not-italic text-ink-muted">
+                {{ address.street }}<br />{{ address.postalCode }} {{ address.city }}{{ address.state ? ', ' + address.state : '' }}<br />{{ address.country }}
+                @if (address.isDefault) { <span class="badge badge-brand mt-2">Predeterminada</span> }
+              </address>
+            } @empty {
+              <p class="text-sm text-ink-faint">Sin direcciones: no podrá finalizar compras hasta añadir una.</p>
+            }
+          </div>
+          <div class="card flex flex-col gap-3 p-5 md:col-span-2">
+            <h2 class="font-display text-base font-semibold text-ink">Compras</h2>
+            <dl class="grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
+              <div><dt class="text-ink-muted">Pedidos</dt><dd class="text-lg font-semibold text-ink">{{ d.orders.total }}</dd></div>
+              <div><dt class="text-ink-muted">Ticket medio</dt><dd class="text-lg font-semibold text-ink">{{ price(d.orders.averageOrder) }}</dd></div>
+              <div><dt class="text-ink-muted">Pendientes / cancelados</dt><dd class="text-lg font-semibold text-ink">{{ d.orders.pending }} / {{ d.orders.cancelled }}</dd></div>
+              <div><dt class="text-ink-muted">Último pedido</dt><dd class="text-lg font-semibold text-ink">{{ d.orders.lastOrderAt ? (d.orders.lastOrderAt | date: 'dd/MM/yyyy') : '—' }}</dd></div>
+            </dl>
+            @if (d.coupons.length) {
+              <p class="text-sm text-ink-muted">Cupones usados:
+                @for (coupon of d.coupons; track coupon.orderId) {
+                  <a [routerLink]="['/admin/orders', coupon.orderId]" class="badge badge-muted ml-1 font-mono hover:text-ink">{{ coupon.code }} −{{ price(coupon.discount) }}</a>
+                }
+              </p>
+            }
+          </div>
+        </div>
+      }
+
+      @case ('orders') {
+        <div class="flex flex-col gap-4">
+          @if (d.orders.recent.length) {
+            <ul class="card divide-y divide-line">
+              @for (order of d.orders.recent; track order.id) {
+                <li>
+                  <a [routerLink]="['/admin/orders', order.id]" class="flex items-center justify-between gap-4 p-4 hover:bg-elevated">
+                    <div>
+                      <p class="font-mono font-medium text-ink">{{ order.code }}</p>
+                      <p class="text-sm text-ink-muted">{{ order.createdAt | date: 'dd/MM/yyyy HH:mm' }}{{ order.status === 'paid' ? ' · ' + fulfillmentLabel(order.fulfillmentStatus) : '' }}</p>
+                    </div>
+                    <div class="flex items-center gap-4">
+                      <span class="badge" [class]="statusBadge(order.status)">{{ statusLabel(order.status) }}</span>
+                      <span class="font-semibold tabular-nums text-ink">{{ price(order.amount) }}</span>
+                    </div>
+                  </a>
+                </li>
+              }
+            </ul>
+            <a [routerLink]="['/admin/orders']" [queryParams]="{ userId: id }" class="btn btn-secondary w-fit">Ver todos sus pedidos ({{ d.orders.total }})</a>
+          } @else {
+            <p class="card p-6 text-sm text-ink-muted">Este usuario todavía no ha hecho pedidos.</p>
+          }
+        </div>
+      }
+
+      @case ('reviews') {
+        <div class="flex flex-col gap-4">
+          <p class="text-sm text-ink-muted">{{ d.reviews.count }} comentario{{ d.reviews.count === 1 ? '' : 's' }} · media {{ d.reviews.average || '—' }} ★</p>
+          @for (review of d.reviews.recent; track review.id) {
+            <article class="card flex flex-col gap-2 p-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                @if (review.printId) {
+                  <a [routerLink]="['/admin/reviews', review.printId]" class="font-medium text-ink hover:text-brand-light">{{ review.printName }}{{ review.color ? ' · ' + review.color : '' }}</a>
+                } @else { <span class="font-medium text-ink">{{ review.printName ?? 'Producto eliminado' }}</span> }
+                <span class="text-sm text-warning" [attr.aria-label]="review.rating + ' de 5 estrellas'">{{ stars(review.rating) }}</span>
+              </div>
+              <p class="text-sm text-ink-muted">{{ review.comment }}</p>
+              <p class="text-xs text-ink-faint">{{ review.createdAt | date: 'dd/MM/yyyy' }}</p>
+            </article>
+          } @empty {
+            <p class="card p-6 text-sm text-ink-muted">Sin comentarios.</p>
+          }
+        </div>
+      }
+
+      @case ('sessions') {
+        <div class="card flex flex-col gap-4 p-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="font-display text-base font-semibold text-ink">Sesiones abiertas</h2>
+              @if (d.user.sessionsRevokedAt) {
+                <p class="text-xs text-ink-faint">Último cierre forzado: {{ d.user.sessionsRevokedAt | date: 'dd/MM/yyyy HH:mm' }}</p>
+              }
+            </div>
+            <button type="button" class="btn btn-action btn-action-delete" [disabled]="revoking()" (click)="revokeSessions()">
+              {{ revoking() ? 'Cerrando…' : 'Cerrar todas las sesiones' }}
+            </button>
+          </div>
+          @if (d.sessions.items.length) {
+            <ul class="divide-y divide-line text-sm">
+              @for (session of d.sessions.items; track $index) {
+                <li class="flex justify-between gap-4 py-2.5">
+                  <span class="text-ink">Iniciada {{ session.issuedAt | date: 'dd/MM/yyyy HH:mm' }}</span>
+                  <span class="text-ink-muted">Caduca {{ session.expiresAt | date: 'dd/MM/yyyy HH:mm' }}</span>
+                </li>
+              }
+            </ul>
+          } @else {
+            <p class="text-sm text-ink-muted">No tiene sesiones abiertas.</p>
+          }
+        </div>
+      }
+
+      @case ('activity') {
+        <div class="flex flex-col gap-3">
+          @if (activity() === null) {
+            <div class="card p-6 text-center text-sm text-ink-muted" aria-busy="true">Cargando actividad…</div>
+          } @else if (activityError()) {
+            <p role="alert" class="text-sm text-danger">{{ activityError() }}</p>
+          } @else {
+            @for (log of activity(); track log._id) {
+              <div class="card p-4">
+                <button type="button" class="flex w-full flex-wrap items-center justify-between gap-2 text-left" [attr.aria-expanded]="expandedLog() === log._id" (click)="toggleLog(log._id)">
+                  <span class="flex items-center gap-2">
+                    <span class="badge" [class]="actions[log.action].badge">{{ actions[log.action].label }}</span>
+                    <span class="text-sm text-ink-muted">por {{ log.actorEmail ?? 'Sistema' }}</span>
+                  </span>
+                  <span class="text-xs text-ink-faint">{{ log.createdAt | date: 'dd/MM/yyyy HH:mm' }}</span>
+                </button>
+                @if (expandedLog() === log._id) {
+                  <div class="mt-3 border-t border-line pt-3"><app-audit-changes [log]="log" /></div>
+                }
+              </div>
+            } @empty {
+              <p class="card p-6 text-sm text-ink-muted">No hay cambios registrados sobre esta cuenta.</p>
+            }
+          }
+        </div>
+      }
+    }
+  }
+</section>

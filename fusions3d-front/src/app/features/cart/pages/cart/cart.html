@@ -75,9 +75,62 @@
         <p class="text-sm text-ink-muted">
           {{ store.totalItems() === 1 ? '1 artículo' : store.totalItems() + ' artículos' }}
         </p>
+
+        <!-- Dirección de envío (obligatoria) -->
+        <fieldset class="flex flex-col gap-2 border-t border-line pt-4">
+          <legend class="label mb-2">Dirección de envío</legend>
+          @if (profile.loading() && !profile.profile()) {
+            <p class="text-sm text-ink-muted">Cargando direcciones…</p>
+          } @else if (!addresses().length) {
+            <p class="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-warning">
+              Necesitas una dirección para comprar.
+              <a routerLink="/perfil" class="font-medium underline">Añádela en tu perfil</a>.
+            </p>
+          } @else {
+            @for (address of addresses(); track address._id) {
+              <label class="flex cursor-pointer items-start gap-2 rounded-lg border p-2.5 text-sm transition-colors"
+                [class]="addressId() === address._id ? 'border-brand/50 bg-brand/5' : 'border-line hover:border-line-strong'">
+                <input type="radio" name="shipping-address" class="mt-0.5 accent-brand" [checked]="addressId() === address._id" (change)="selectAddress(address._id!)" />
+                <span class="text-ink-muted">
+                  <span class="text-ink">{{ address.street }}</span><br />
+                  {{ address.postalCode }} {{ address.city }}, {{ address.country }}
+                </span>
+              </label>
+            }
+          }
+        </fieldset>
+
+        <!-- Cupón (uno por pedido) -->
+        <div class="flex flex-col gap-2 border-t border-line pt-4">
+          <label for="coupon-code" class="label">Código de descuento</label>
+          @if (coupon(); as applied) {
+            <div class="flex items-center justify-between gap-2 rounded-lg border border-success/30 bg-success/10 px-3 py-2 text-sm">
+              <span><span class="font-mono font-semibold text-success">{{ applied.code }}</span> aplicado</span>
+              <button type="button" class="text-xs text-ink-muted underline hover:text-ink" (click)="removeCoupon()">Quitar</button>
+            </div>
+          } @else {
+            <form class="flex gap-2" (submit)="$event.preventDefault(); applyCoupon()">
+              <input id="coupon-code" class="input font-mono uppercase" maxlength="30" placeholder="CÓDIGO" autocomplete="off"
+                [value]="couponCode()" (input)="couponCode.set($any($event.target).value)" />
+              <button type="submit" class="btn btn-secondary shrink-0" [disabled]="applyingCoupon() || !couponCode().trim()">
+                {{ applyingCoupon() ? '…' : 'Aplicar' }}
+              </button>
+            </form>
+          }
+          @if (couponError()) {
+            <p role="alert" class="text-xs text-danger">{{ couponError() }}</p>
+          }
+        </div>
+
+        <dl class="grid gap-2 border-t border-line pt-4 text-sm">
+          <div class="flex justify-between"><dt class="text-ink-muted">Subtotal</dt><dd class="tabular-nums text-ink">{{ price(store.totalPrice()) }}</dd></div>
+          @if (coupon(); as applied) {
+            <div class="flex justify-between"><dt class="text-ink-muted">Descuento</dt><dd class="tabular-nums text-success">−{{ price(applied.discount) }}</dd></div>
+          }
+        </dl>
         <div class="flex items-center justify-between border-t border-line pt-4">
-          <span class="text-ink-muted">Total</span>
-          <span class="font-display text-2xl font-semibold text-brand-light">{{ price(store.totalPrice()) }}</span>
+          <span class="text-ink-muted">Total <span class="text-xs">(IVA incl.)</span></span>
+          <span class="font-display text-2xl font-semibold text-brand-light">{{ price(total()) }}</span>
         </div>
         @if (checkoutError()) {
           <p role="alert" class="rounded-lg border border-danger/25 bg-danger/10 px-4 py-3 text-sm text-danger">{{ checkoutError() }}</p>
@@ -85,7 +138,7 @@
         <button
           type="button"
           class="btn btn-primary"
-          [disabled]="checkingOut() || store.pendingId() !== null"
+          [disabled]="checkingOut() || store.pendingId() !== null || !addressId()"
           (click)="checkout()"
         >{{ checkingOut() ? 'Procesando…' : 'Finalizar compra' }}</button>
         <button

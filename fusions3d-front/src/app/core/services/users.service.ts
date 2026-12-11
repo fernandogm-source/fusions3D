@@ -1,6 +1,7 @@
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
-import { User, UserPayload, UserUpdatePayload } from '../models/user.model';
+import { User, UserOverview, UserPayload, UserUpdatePayload } from '../models/user.model';
+import { AdminPageQuery, BulkAction, BulkResult, Page, toPageParams } from '../models/page.model';
 import { ApiService } from './api.service';
 
 @Injectable({ providedIn: 'root' })
@@ -29,5 +30,19 @@ export class UsersService {
   }
   restore(id: string): Observable<User> {
     return this.api.patch<User>(`${this.resource}/${id}/restore`, {});
+  }
+
+  getPage(query: AdminPageQuery): Observable<Page<User>> {
+    return this.api.get<Page<User>>(`${this.resource}/page`, toPageParams(query), { silent: true });
+  }
+  bulk(ids: string[], action: BulkAction): Observable<BulkResult> {
+    return this.api.patch<BulkResult>(`${this.resource}/bulk`, { ids, action });
+  }
+  getOverview(id: string): Observable<UserOverview> {
+    return this.api.get<UserOverview>(`${this.resource}/${id}/overview`);
+  }
+  /** Cierra todas las sesiones del usuario (refresh tokens y access tokens emitidos hasta ahora). */
+  revokeSessions(id: string): Observable<{ message: string; revokedAt: string }> {
+    return this.api.post<{ message: string; revokedAt: string }>(`${this.resource}/${id}/revoke-sessions`, {});
   }
 }

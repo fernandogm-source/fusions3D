@@ -1,20 +1,40 @@
 <div class="card overflow-x-auto p-0">
   <table class="w-full min-w-[640px] border-collapse text-left text-sm">
-    <thead><tr class="table-head"><th class="px-5 py-3.5">Categoría</th><th class="px-5 py-3.5">Estado editorial</th>@if (!trashView()) { <th class="px-5 py-3.5">Activa</th> }<th class="px-5 py-3.5 text-right">Acciones</th></tr></thead>
+    <thead>
+      <tr class="table-head">
+        @if (selectable()) {
+          <th scope="col" class="w-10 py-3.5 pl-5">
+            <input type="checkbox" class="checkbox" aria-label="Seleccionar todas las categorías de la página" [checked]="allSelected()" [indeterminate]="someSelected()" (change)="toggleAll.emit()" />
+          </th>
+        }
+        <th scope="col" class="px-5 py-3.5" appSortHeader="name" [activeSort]="sort()" [activeDir]="dir()" (sortChange)="sortChange.emit($event)">Categoría</th>
+        <th scope="col" class="px-5 py-3.5" appSortHeader="status" [activeSort]="sort()" [activeDir]="dir()" (sortChange)="sortChange.emit($event)">Estado editorial</th>
+        @if (!trashView()) { <th scope="col" class="px-5 py-3.5">Activa</th> }
+        <th scope="col" class="px-5 py-3.5 text-right">Acciones</th>
+      </tr>
+    </thead>
     <tbody>
       @for (category of categories(); track category._id) {
-        <tr class="table-row" [class.table-row-inactive]="!trashView() && !category.isActive">
+        <tr class="table-row" [class.table-row-inactive]="!trashView() && !category.isActive" [class.table-row-selected]="isSelected(category._id)">
+          @if (selectable()) {
+            <td class="py-4 pl-5">
+              <input type="checkbox" class="checkbox" [attr.aria-label]="'Seleccionar ' + category.name" [checked]="isSelected(category._id)" (change)="toggleSelect.emit(category._id)" />
+            </td>
+          }
           <td class="px-5 py-4"><span class="font-semibold text-ink">{{ category.name }}</span><p class="mt-1 font-mono text-xs text-ink-faint">{{ category.slug }}</p></td>
-          <td class="px-5 py-4"><span class="badge" [class]="category.status === 'published' ? 'badge-success' : category.status === 'draft' ? 'badge-warning' : 'badge-muted'">{{ category.status }}</span></td>
+          <td class="px-5 py-4"><span class="badge" [class]="status[category.status].badge">{{ status[category.status].label }}</span></td>
           @if (!trashView()) { <td class="px-5 py-4"><span class="badge" [class]="category.isActive ? 'badge-success' : 'badge-muted'">{{ category.isActive ? 'Sí' : 'No' }}</span></td> }
-          <td class="px-5 py-4"><div class="flex justify-end gap-2">
-            @if (trashView()) { <button (click)="restore.emit(category)" class="btn btn-ghost !px-3 !py-1.5 text-xs text-success">Restaurar</button> }
-            @else {
-               <a [routerLink]="['/admin/categories', category._id, 'editar']" class="btn btn-action btn-action-edit">Editar</a>
-               <button (click)="toggleActive.emit(category)" class="btn btn-action" [class.btn-action-deactivate]="category.isActive" [class.btn-action-activate]="!category.isActive">{{ category.isActive ? 'Desactivar' : 'Activar' }}</button>
-               <button (click)="remove.emit(category)" class="btn btn-action btn-action-delete">Eliminar</button>
-            }
-          </div></td>
+          <td class="px-5 py-4">
+            <div class="flex justify-end gap-2">
+              @if (trashView()) {
+                <button type="button" (click)="restore.emit(category)" class="btn btn-ghost !px-3 !py-1.5 text-xs text-success">Restaurar</button>
+              } @else {
+                <a [routerLink]="['/admin/categories', category._id, 'editar']" class="btn btn-action btn-action-edit">Editar</a>
+                <button type="button" (click)="toggleActive.emit(category)" class="btn btn-action" [class.btn-action-deactivate]="category.isActive" [class.btn-action-activate]="!category.isActive">{{ category.isActive ? 'Desactivar' : 'Activar' }}</button>
+                <button type="button" (click)="remove.emit(category)" class="btn btn-action btn-action-delete">Eliminar</button>
+              }
+            </div>
+          </td>
         </tr>
       }
     </tbody>

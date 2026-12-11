@@ -1,0 +1,175 @@
+<section class="page-enter flex flex-col gap-8">
+  <app-page-header
+    eyebrow="Ventas"
+    [title]="order()?.code ?? 'Pedido'"
+    [description]="order() ? 'Realizado el ' + (order()!.createdAt | date: 'dd/MM/yyyy \'a las\' HH:mm') : 'Cargando pedido…'"
+  >
+    @if (detail()?.ticket?.status === 'issued') {
+      <button type="button" class="btn btn-secondary" [disabled]="downloading()" (click)="downloadInvoice()">
+        {{ downloading() ? 'Generando…' : 'Descargar factura' }}
+      </button>
+    }
+  </app-page-header>
+
+  <a routerLink="/admin/orders" class="w-fit text-sm text-ink-muted hover:text-ink">← Volver a pedidos</a>
+
+  @if (loading() && !detail()) {
+    <div class="card p-10 text-center text-ink-muted" aria-busy="true">Cargando pedido…</div>
+  } @else if (error() && !detail()) {
+    <app-error-state title="No se ha podido cargar el pedido" [message]="error()!" (retry)="retry()" />
+  } @else if (detail(); as data) {
+    <div class="grid gap-8 lg:grid-cols-[1fr_22rem] lg:items-start">
+      <div class="flex flex-col gap-6">
+        <!-- Progreso del envío -->
+        @if (data.order.status === 'paid') {
+          <ol class="card grid grid-cols-4 gap-2 p-5" aria-label="Progreso del envío">
+            @for (step of steps; track step; let index = $index) {
+              <li class="flex flex-col items-center gap-2 text-center">
+                <span
+                  class="grid h-8 w-8 place-items-center rounded-full border text-xs font-semibold"
+                  [class]="index <= currentStep() ? 'border-brand bg-brand/15 text-brand-light' : 'border-line text-ink-faint'"
+                  [attr.aria-current]="index === currentStep() ? 'step' : null"
+                >{{ index + 1 }}</span>
+                <span class="text-xs" [class]="index <= currentStep() ? 'text-ink' : 'text-ink-faint'">{{ fulfillmentLabel(step) }}</span>
+              </li>
+            }
+          </ol>
+        }
+
+        <!-- Líneas -->
+        <ul class="card divide-y divide-line">
+          @for (item of data.items; track item.variantId) {
+            <li class="flex items-center justify-between gap-4 p-4">
+              <div class="flex min-w-0 items-center gap-4">
+                <div class="h-16 w-20 shrink-0 overflow-hidden rounded-lg bg-elevated">
+                  <img [src]="imageOf(item)" [alt]="item.cover?.altText || item.printName || ''" loading="lazy" class="h-full w-full object-cover" />
+                </div>
+                <div class="min-w-0">
+                  <p class="truncate font-medium text-ink">{{ item.printName ?? 'Impresión' }}</p>
+                  <p class="text-sm text-ink-muted">{{ item.materialName }}{{ item.materialName && item.color ? ' · ' : '' }}{{ item.color }}</p>
+                  @if (item.sku) { <p class="font-mono text-xs text-ink-faint">{{ item.sku }}</p> }
+                </div>
+              </div>
+              <div class="shrink-0 text-right">
+                <p class="font-semibold text-ink">{{ price(item.totalPrice) }}</p>
+                <p class="text-sm text-ink-muted">{{ item.quantity }} × {{ price(item.price) }}</p>
+              </div>
+            </li>
+          }
+        </ul>
+
+        <div class="grid gap-6 md:grid-cols-2">
+          <!-- Cliente y dirección -->
+          <div class="card flex flex-col gap-3 p-5">
+            <h2 class="font-display text-base font-semibold text-ink">Cliente y envío</h2>
+            @if (data.user) {
+              <a [routerLink]="['/admin/users', data.user.id]" class="text-sm font-medium text-ink hover:text-brand-light">{{ data.user.username }}</a>
+              <p class="-mt-2 text-sm text-ink-muted">{{ data.user.email }}</p>
+            }
+            @if (data.order.shippingAddress; as address) {
+              <address class="text-sm not-italic leading-relaxed text-ink-muted">
+                <span class="text-ink">{{ address.name }}</span><br />
+                {{ address.street }}<br />
+                {{ address.postalCode }} {{ address.city }}{{ address.state ? ', ' + address.state : '' }}<br />
+                {{ address.country }}
+                @if (address.phone) { <br />Tel. {{ address.phone }} }
+              </address>
+            } @else {
+              <p class="text-sm text-ink-faint">Pedido anterior a la dirección obligatoria: sin dirección guardada.</p>
+            }
+            @if (data.order.trackingNumber) {
+              <p class="text-sm"><span class="text-ink-muted">Seguimiento:</span> <span class="font-mono text-ink">{{ data.order.trackingNumber }}</span>{{ data.order.carrier ? ' (' + data.order.carrier + ')' : '' }}</p>
+            }
+          </div>
+
+          <!-- Historial -->
+          <div class="card flex flex-col gap-3 p-5">
+            <h2 class="font-display text-base font-semibold text-ink">Historial</h2>
+            @if (history().length) {
+              <ol class="relative ml-1.5 flex flex-col gap-4 border-l border-line pl-5">
+                @for (entry of history(); track $index) {
+                  <li class="relative">
+                    <span class="timeline-dot" [class]="entry.status === 'cancelled' ? 'bg-danger' : $first ? 'bg-brand' : 'bg-line-strong'"></span>
+                    <p class="text-sm font-medium text-ink">{{ historyLabel(entry) }}</p>
+                    <p class="text-xs text-ink-faint">{{ entry.at | date: 'dd/MM/yyyy HH:mm' }}{{ entry.by ? ' · por un administrador' : '' }}</p>
+                    @if (entry.note) { <p class="mt-1 text-sm text-ink-muted">“{{ entry.note }}”</p> }
+                  </li>
+                }
+              </ol>
+            } @else {
+              <p class="text-sm text-ink-faint">Sin historial (pedido antiguo).</p>
+            }
+          </div>
+        </div>
+      </div>
+
+      <aside class="flex flex-col gap-6 lg:sticky lg:top-24">
+        <div class="card flex flex-col gap-4 p-6" aria-label="Resumen del pedido">
+          <dl class="grid gap-3 text-sm">
+            <div class="flex justify-between gap-4">
+              <dt class="text-ink-muted">Pago</dt>
+              <dd class="badge" [class]="statusBadge(data.order.status)">{{ statusLabel(data.order.status) }}</dd>
+            </div>
+            @if (data.order.status === 'paid') {
+              <div class="flex justify-between gap-4">
+                <dt class="text-ink-muted">Envío</dt>
+                <dd class="badge" [class]="fulfillmentBadge(data.order.fulfillmentStatus)">{{ fulfillmentLabel(data.order.fulfillmentStatus) }}</dd>
+              </div>
+            }
+            <div class="flex justify-between gap-4">
+              <dt class="text-ink-muted">Factura</dt>
+              <dd class="text-right text-ink">
+                {{ ticketLabel(data.ticket?.status) }}
+                @if (data.ticket?.number) { <span class="block font-mono text-xs text-ink-faint">{{ data.ticket!.number }}</span> }
+              </dd>
+            </div>
+          </dl>
+          <dl class="grid gap-2 border-t border-line pt-4 text-sm">
+            <div class="flex justify-between"><dt class="text-ink-muted">Subtotal</dt><dd class="tabular-nums text-ink">{{ price(data.order.subtotal) }}</dd></div>
+            @if (data.order.discount > 0) {
+              <div class="flex justify-between"><dt class="text-ink-muted">Descuento ({{ data.order.couponCode }})</dt><dd class="tabular-nums text-success">−{{ price(data.order.discount) }}</dd></div>
+            }
+          </dl>
+          <div class="flex items-center justify-between border-t border-line pt-4">
+            <span class="text-ink-muted">Total <span class="text-xs">(IVA incl.)</span></span>
+            <span class="font-display text-2xl font-semibold text-brand-light">{{ price(data.order.amount) }}</span>
+          </div>
+        </div>
+
+        <!-- Gestión -->
+        @if (next() || data.order.status === 'pending') {
+          <form class="card flex flex-col gap-4 p-6" (submit)="$event.preventDefault()">
+            <h2 class="font-display text-base font-semibold text-ink">Gestionar pedido</h2>
+            @if (next() === 'shipped') {
+              <label class="flex flex-col gap-1.5 text-sm text-ink-muted">
+                Nº de seguimiento
+                <input class="input font-mono" maxlength="100" [value]="trackingNumber()" (input)="trackingNumber.set($any($event.target).value)" />
+              </label>
+              <label class="flex flex-col gap-1.5 text-sm text-ink-muted">
+                Transportista
+                <input class="input" maxlength="100" placeholder="Correos, SEUR…" [value]="carrier()" (input)="carrier.set($any($event.target).value)" />
+              </label>
+            }
+            <label class="flex flex-col gap-1.5 text-sm text-ink-muted">
+              Nota para el historial (opcional)
+              <input class="input" maxlength="500" [value]="note()" (input)="note.set($any($event.target).value)" />
+            </label>
+            @if (next()) {
+              <button type="button" class="btn btn-primary" [disabled]="busy()" (click)="advance()">{{ busy() ? 'Guardando…' : nextAction() }}</button>
+            }
+            @if (data.order.status === 'pending') {
+              <button type="button" class="btn btn-action btn-action-delete" [disabled]="busy()" (click)="cancel()">Cancelar pedido</button>
+              <p class="text-xs text-ink-faint">Solo se pueden cancelar pedidos sin pagar.</p>
+            }
+          </form>
+        }
+
+        <div class="card flex flex-col gap-3 p-6">
+          <label for="admin-notes" class="font-display text-base font-semibold text-ink">Notas internas</label>
+          <textarea id="admin-notes" rows="4" maxlength="2000" class="input resize-y" placeholder="Solo visibles para administradores" [value]="notes()" (input)="notes.set($any($event.target).value)"></textarea>
+          <button type="button" class="btn btn-secondary" [disabled]="busy() || !notesChanged()" (click)="saveNotes()">Guardar notas</button>
+        </div>
+      </aside>
+    </div>
+  }
+</section>

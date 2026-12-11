@@ -16,7 +16,7 @@ class AuthRepository {
       isActive: true,
       deletedAt: null
     })
-      .select('email username role isActive deletedAt')
+      .select('email username role isActive deletedAt sessionsRevokedAt')
       .populate(ROLE_POPULATE)
       .lean();
   }

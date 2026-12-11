@@ -102,51 +102,63 @@
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h2 id="images-heading" class="label">Imágenes</h2>
-        <p class="mt-1 text-sm text-ink-muted">Añade las URLs de las imágenes de esta impresión.</p>
+        <p class="mt-1 text-sm text-ink-muted">
+          Arrastra para cambiar el orden. La portada es la imagen principal del catálogo.
+          El texto alternativo describe la imagen para lectores de pantalla y buscadores.
+        </p>
       </div>
-      <button type="button" class="btn btn-secondary" (click)="addImageUrl()">
-        Añadir URL
-      </button>
+      <button type="button" class="btn btn-secondary" (click)="addImage()">Añadir imagen</button>
     </div>
 
-    @if (imageUrls().length === 0) {
+    @if (images().length === 0) {
       <p class="rounded-lg border border-dashed border-line p-4 text-sm text-ink-muted">
         No hay imágenes asignadas.
       </p>
     }
 
-    @for (url of imageUrls(); track $index) {
-      <div class="flex items-start gap-3">
-        @if (isPreviewableUrl(url)) {
-          <img
-            [src]="url"
-            [alt]="'Vista previa de imagen ' + ($index + 1)"
-            class="mt-7 h-14 w-14 shrink-0 rounded-lg border border-line object-cover"
-          />
-        }
-        <div class="flex min-w-0 flex-1 flex-col gap-2">
-          <label [for]="'image-url-' + $index" class="label">
-            URL de imagen {{ $index + 1 }}{{ $index === 0 ? ' (portada)' : '' }}
-          </label>
-          <input
-            [id]="'image-url-' + $index"
-            type="url"
-            [value]="url"
-            (input)="updateImageUrl($index, $event)"
-            placeholder="https://ejemplo.com/imagen.jpg"
-            class="input"
-          />
-        </div>
-        <button
-          type="button"
-          class="btn btn-secondary mt-7 shrink-0"
-          [attr.aria-label]="'Eliminar imagen ' + ($index + 1)"
-          (click)="removeImageUrl($index)"
-        >
-          Quitar
-        </button>
-      </div>
-    }
+    <ol cdkDropList (cdkDropListDropped)="dropImage($event)" class="flex flex-col gap-3" aria-label="Imágenes en orden">
+      @for (image of images(); track image.key; let index = $index; let first = $first; let last = $last) {
+        <li cdkDrag class="flex items-start gap-3 rounded-xl border bg-surface p-3"
+          [class]="image.isCover ? 'border-brand/50' : 'border-line'">
+          <button type="button" cdkDragHandle class="mt-1 cursor-grab touch-none rounded p-1 text-ink-faint hover:text-ink active:cursor-grabbing"
+            [attr.aria-label]="'Arrastrar imagen ' + (index + 1)">
+            <svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M7 4a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zm0 6a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zm-1.5 7.5a1.5 1.5 0 100-3 1.5 1.5 0 000 3zM16 4a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zm-1.5 7.5a1.5 1.5 0 100-3 1.5 1.5 0 000 3zM16 16a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0z" /></svg>
+          </button>
+
+          <div class="h-16 w-16 shrink-0 overflow-hidden rounded-lg border border-line bg-elevated">
+            @if (isPreviewableUrl(image.imageUrl)) {
+              <img [src]="image.imageUrl" [alt]="image.altText || 'Vista previa de la imagen ' + (index + 1)" class="h-full w-full object-cover" />
+            }
+          </div>
+
+          <div class="flex min-w-0 flex-1 flex-col gap-2">
+            <div class="flex flex-col gap-1">
+              <label [for]="'image-url-' + image.key" class="text-xs font-medium text-ink-muted">URL de la imagen {{ index + 1 }}</label>
+              <input [id]="'image-url-' + image.key" type="url" class="input" placeholder="https://ejemplo.com/imagen.jpg"
+                [value]="image.imageUrl" (input)="updateImage(index, 'imageUrl', $event)" />
+            </div>
+            <div class="flex flex-col gap-1">
+              <label [for]="'image-alt-' + image.key" class="text-xs font-medium text-ink-muted">Texto alternativo</label>
+              <input [id]="'image-alt-' + image.key" type="text" class="input" [attr.maxlength]="altMax"
+                placeholder="Ej.: soporte de móvil negro visto de frente"
+                [value]="image.altText" (input)="updateImage(index, 'altText', $event)" />
+            </div>
+          </div>
+
+          <div class="flex shrink-0 flex-col items-end gap-2">
+            <label class="flex cursor-pointer items-center gap-1.5 text-xs" [class]="image.isCover ? 'text-brand-light' : 'text-ink-muted'">
+              <input type="radio" name="image-cover" class="accent-brand" [checked]="image.isCover" (change)="setCover(index)" />
+              Portada
+            </label>
+            <div class="flex gap-1">
+              <button type="button" class="btn btn-ghost !p-1.5 text-xs" [disabled]="first" [attr.aria-label]="'Subir imagen ' + (index + 1)" (click)="moveImage(index, -1)">↑</button>
+              <button type="button" class="btn btn-ghost !p-1.5 text-xs" [disabled]="last" [attr.aria-label]="'Bajar imagen ' + (index + 1)" (click)="moveImage(index, 1)">↓</button>
+            </div>
+            <button type="button" class="btn btn-action btn-action-delete !px-2 !py-1 text-xs" [attr.aria-label]="'Eliminar imagen ' + (index + 1)" (click)="removeImage(index)">Quitar</button>
+          </div>
+        </li>
+      }
+    </ol>
   </section>
 
   <!-- Acciones -->

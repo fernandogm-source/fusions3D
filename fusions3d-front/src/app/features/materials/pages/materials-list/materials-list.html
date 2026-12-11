@@ -1,31 +1,65 @@
-<section class="page-enter flex flex-col gap-8">
+<section class="page-enter flex flex-col gap-8 pb-20">
   <app-page-header
     eyebrow="Administración"
-    [title]="store.trashView() ? 'Papelera de materiales' : 'Materiales'"
-    [description]="store.items().length + (store.items().length === 1 ? ' material' : ' materiales') + (store.trashView() ? ' en la papelera' : ' disponible' + (store.items().length === 1 ? '' : 's'))"
+    [title]="trashView() ? 'Papelera de materiales' : 'Materiales'"
+    [description]="!loaded() ? 'Cargando…' : total() + (total() === 1 ? ' material' : ' materiales') + (trashView() ? ' en la papelera' : '')"
   >
-    @if (store.trashView()) {
-      <button (click)="showTrash(false)" class="btn btn-secondary">Volver a materiales</button>
+    @if (trashView()) {
+      <button type="button" (click)="setTrashView(false)" class="btn btn-secondary">Volver a materiales</button>
     } @else {
-      <button (click)="showTrash(true)" class="btn btn-secondary">Papelera</button>
-      <button (click)="create()" class="btn btn-primary">+ Nuevo material</button>
+      <button type="button" (click)="setTrashView(true)" class="btn btn-secondary">Papelera</button>
+      <a routerLink="/admin/materials/nuevo" class="btn btn-primary">+ Nuevo material</a>
     }
   </app-page-header>
 
-  @if (store.loading()) {
-    <div class="card p-10 text-center text-ink-muted">Cargando materiales…</div>
-  } @else if (store.error()) {
-    <app-error-state title="No se pudieron cargar los materiales" [message]="store.error()!" (retry)="retry()" />
-  } @else if (!store.items().length) {
+  <div class="flex flex-wrap items-end gap-3">
+    <div class="w-full max-w-sm">
+      <app-search-input [value]="search()" placeholder="Buscar material…" (valueChange)="onSearch($event)" />
+    </div>
+    @if (!trashView()) {
+      <label class="flex flex-col gap-1.5 text-sm text-ink-muted">
+        Estado
+        <select class="input !w-36" [value]="filters()['isActive'] || ''" (change)="setFilter('isActive', $any($event.target).value)">
+          <option value="">Todos</option>
+          <option value="true">Activos</option>
+          <option value="false">Inactivos</option>
+        </select>
+      </label>
+    }
+    @if (hasFilters()) {
+      <button type="button" class="btn btn-ghost" (click)="clearFilters()">Limpiar filtros</button>
+    }
+  </div>
+
+  @if (!loaded() && !error()) {
+    <app-table-skeleton [rows]="5" />
+  } @else if (error() && !items().length) {
+    <app-error-state title="No se pudieron cargar los materiales" [message]="error()!" (retry)="retry()" />
+  } @else if (!items().length) {
     <app-empty-state
-      [title]="store.trashView() ? 'La papelera está vacía' : 'Todavía no hay materiales'"
-      [message]="store.trashView() ? 'Los materiales eliminados aparecerán aquí.' : 'Crea materiales para asociarlos a las variantes.'"
+      [title]="hasFilters() ? 'Sin resultados' : trashView() ? 'La papelera está vacía' : 'Todavía no hay materiales'"
+      [message]="hasFilters() ? 'Ningún material coincide con los filtros.' : trashView() ? 'Los materiales eliminados aparecerán aquí.' : 'Crea un material para asignarlo a las variantes.'"
     >
-      @if (!store.trashView()) {
-        <button (click)="create()" class="btn btn-primary">Crear material</button>
+      @if (!trashView() && !hasFilters()) {
+        <a routerLink="/admin/materials/nuevo" class="btn btn-primary">Crear material</a>
       }
     </app-empty-state>
   } @else {
-    <app-material-table [materials]="store.items()" [trashView]="store.trashView()" (remove)="remove($event)" (toggleActive)="toggle($event)" (restore)="restore($event)" />
+    <app-material-table
+      [materials]="items()"
+      [trashView]="trashView()"
+      [selectedIds]="selected()"
+      [sort]="sort()"
+      [dir]="dir()"
+      (toggleSelect)="toggleSelect($event)"
+      (toggleAll)="toggleAll()"
+      (sortChange)="onSort($event)"
+      (remove)="remove($event)"
+      (toggleActive)="toggle($event)"
+      (restore)="restore($event)"
+    />
+    <app-pagination [page]="page()" [totalPages]="totalPages()" (pageChange)="onPage($event)" />
   }
+
+  <app-bulk-action-bar [count]="selectedCount()" [trashView]="trashView()" [busy]="bulkBusy()" (action)="runBulk($event)" (clear)="clearSelection()" />
 </section>

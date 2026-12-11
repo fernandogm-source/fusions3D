@@ -6,7 +6,12 @@ const { AppError } = require('../utils/app.error');
 const { toSlug } = require('../utils/slug.util');
 const { attachDependencyIssues } = require('../utils/dependency-issues.util');
 const { escapeRegex } = require('../utils/search.util');
+const { buildSort, buildViewFilter, toPage, toSkipLimit } = require('../utils/pagination.util');
 const identifiers = require('./variant-identifiers.service');
+const audit = require('./audit.service');
+const { runBulk } = require('./bulk.service');
+
+const ENTITY = 'PrintVariant';
 
 const DEPENDENCIES = [
   {
@@ -32,20 +37,30 @@ class PrintVariantService {
     return attachDependencyIssues(await repository.findSoftDeleted(), DEPENDENCIES);
   }
 
-  async getPage({ search, view, page, limit }) {
-    const filter = { deletedAt: view === 'trash' ? { $ne: null } : null };
+  async getPage({ search, view, page, limit, sort, dir, materialId, printId, minPrice, maxPrice, isActive }) {
+    const filter = buildViewFilter(view);
+    const conditions = [];
 
     if (search) {
       const printIds = await Print.find({ name: { $regex: escapeRegex(search), $options: 'i' } }).distinct('_id');
-      filter.printId = { $in: printIds };
+      conditions.push({ printId: { $in: printIds } });
     }
+    if (printId) conditions.push({ printId });
+    if (materialId) filter.materialId = materialId;
+    if (isActive !== undefined) filter.isActive = isActive;
+    if (minPrice !== undefined || maxPrice !== undefined) {
+      filter.salePrice = {};
+      if (minPrice !== undefined) filter.salePrice.$gte = minPrice;
+      if (maxPrice !== undefined) filter.salePrice.$lte = maxPrice;
+    }
+    if (conditions.length > 0) filter.$and = conditions;
 
     const [items, total] = await Promise.all([
-      repository.findPage(filter, { skip: (page - 1) * limit, limit }),
+      repository.findPage(filter, { ...toSkipLimit(page, limit), sort: buildSort(sort, dir) }),
       repository.countPage(filter)
     ]);
 
-    return { items: attachDependencyIssues(items, DEPENDENCIES), total, page, limit };
+    return toPage(attachDependencyIssues(items, DEPENDENCIES), total, page, limit);
   }
 
   async getById(id) {
@@ -80,7 +95,9 @@ class PrintVariantService {
     const { sku, slug } = await identifiers.build({ print, material, color: data.color });
     const colorSlug = toSlug(data.color);
 
-    return repository.create({ ...data, sku, slug, colorSlug });
+    const variant = await repository.create({ ...data, sku, slug, colorSlug });
+    await audit.record({ action: 'create', entity: ENTITY, entityId: variant._id, after: variant });
+    return variant;
   }
 
   async update(id, body) {
@@ -125,27 +142,56 @@ class PrintVariantService {
       throw new AppError('Variante no encontrada', 404, 'VARIANT_NOT_FOUND');
     }
 
+    await audit.record({ action: 'update', entity: ENTITY, entityId: id, before: existing, after: variant });
     return variant;
   }
 
   async setActive(id) {
+    const variant = await this.findWithDeletedOrFail(id);
+    return this.applyActive(variant, !variant.isActive);
+  }
+
+  /** Activa o desactiva sin alternar: si ya está en ese estado no hace nada (acciones en bloque). */
+  async setActiveTo(id, active) {
+    const variant = await this.findWithDeletedOrFail(id);
+    if (variant.isActive === active) return variant;
+    return this.applyActive(variant, active);
+  }
+
+  async applyActive(variant, newActive) {
+    if (variant.deletedAt) {
+      throw new AppError('No se puede activar una variante eliminada', 400, 'VARIANT_DELETED');
+    }
+
+    if (newActive) {
+      await this.ensurePrintExists(variant.printId);
+      await this.ensureMaterialExists(variant.materialId);
+    }
+
+    const updated = await repository.setActiveById(variant._id, newActive);
+    await audit.record({
+      action: newActive ? 'activate' : 'deactivate',
+      entity: ENTITY,
+      entityId: variant._id,
+      before: { isActive: variant.isActive },
+      after: { isActive: newActive },
+      entityLabel: variant.sku
+    });
+    return updated;
+  }
+
+  async findWithDeletedOrFail(id) {
     const variant = await repository.findByIdWithDeleted(id);
 
     if (!variant) {
       throw new AppError('Variante no encontrada', 404, 'VARIANT_NOT_FOUND');
     }
 
-    if (variant.deletedAt) {
-      throw new AppError('No se puede activar una variante eliminada', 400, 'VARIANT_DELETED');
-    }
+    return variant;
+  }
 
-    const newActive = !variant.isActive;
-    if (newActive) {
-      await this.ensurePrintExists(variant.printId);
-      await this.ensureMaterialExists(variant.materialId);
-    }
-
-    return repository.setActiveById(id, newActive);
+  async bulk(body, requesterId) {
+    return runBulk(this, body, requesterId);
   }
 
   async softDelete(id) {
@@ -156,6 +202,7 @@ class PrintVariantService {
     }
 
     const variant = await repository.softDelete(id);
+    await audit.record({ action: 'soft_delete', entity: ENTITY, entityId: id, entityLabel: existing.sku });
 
     return { message: 'Variante eliminada correctamente', data: variant };
   }
@@ -180,6 +227,7 @@ class PrintVariantService {
     }
 
     const restored = await repository.restoreById(id);
+    await audit.record({ action: 'restore', entity: ENTITY, entityId: id, entityLabel: variant.sku });
 
     return { message: 'Variante restaurada correctamente', data: restored };
   }

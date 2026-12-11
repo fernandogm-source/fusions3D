@@ -7,6 +7,9 @@ const IdempotencyKey = require('../models/idempotency-key.model');
 const Order = require('../models/order.model');
 const Ticket = require('../models/ticket.model');
 const Payment = require('../models/payment.model');
+const Coupon = require('../models/coupon.model');
+const CouponRedemption = require('../models/coupon-redemption.model');
+const AuditLog = require('../models/audit-log.model');
 
 async function connectDB() {
   const uri = process.env.MONGODB_URI;
@@ -25,6 +28,9 @@ async function connectDB() {
   await Order.createIndexes();
   await Ticket.createIndexes();
   await Payment.createIndexes();
+  await Coupon.createIndexes();
+  await CouponRedemption.createIndexes();
+  await AuditLog.createIndexes();
   console.log('MongoDB conectado');
 }
 

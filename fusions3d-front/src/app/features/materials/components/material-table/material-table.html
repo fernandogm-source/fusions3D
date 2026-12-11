@@ -1,4 +1,42 @@
-<div class="card overflow-x-auto p-0"><table class="w-full min-w-[560px] border-collapse text-left text-sm">
-  <thead><tr class="table-head"><th class="px-5 py-3.5">Material</th>@if (!trashView()) { <th class="px-5 py-3.5">Estado</th> }<th class="px-5 py-3.5 text-right">Acciones</th></tr></thead>
-  <tbody>@for (material of materials(); track material._id) { <tr class="table-row" [class.table-row-inactive]="!trashView() && !material.isActive"><td class="px-5 py-4"><span class="font-semibold text-ink">{{ material.name }}</span></td>@if (!trashView()) { <td class="px-5 py-4"><span class="badge" [class]="material.isActive ? 'badge-success' : 'badge-muted'">{{ material.isActive ? 'Activo' : 'Inactivo' }}</span></td> }<td class="px-5 py-4"><div class="flex justify-end gap-2">@if (trashView()) { <button (click)="restore.emit(material)" class="btn btn-ghost !px-3 !py-1.5 text-xs text-success">Restaurar</button> } @else { <a [routerLink]="['/admin/materials', material._id, 'editar']" class="btn btn-action btn-action-edit">Editar</a><button (click)="toggleActive.emit(material)" class="btn btn-action" [class.btn-action-deactivate]="material.isActive" [class.btn-action-activate]="!material.isActive">{{ material.isActive ? 'Desactivar' : 'Activar' }}</button><button (click)="remove.emit(material)" class="btn btn-action btn-action-delete">Eliminar</button> }</div></td></tr> }</tbody>
-</table></div>
+<div class="card overflow-x-auto p-0">
+  <table class="w-full min-w-[560px] border-collapse text-left text-sm">
+    <thead>
+      <tr class="table-head">
+        @if (selectable()) {
+          <th scope="col" class="w-10 py-3.5 pl-5">
+            <input type="checkbox" class="checkbox" aria-label="Seleccionar todos los materiales de la página" [checked]="allSelected()" [indeterminate]="someSelected()" (change)="toggleAll.emit()" />
+          </th>
+        }
+        <th scope="col" class="px-5 py-3.5" appSortHeader="name" [activeSort]="sort()" [activeDir]="dir()" (sortChange)="sortChange.emit($event)">Material</th>
+        @if (!trashView()) { <th scope="col" class="px-5 py-3.5">Estado</th> }
+        <th scope="col" class="px-5 py-3.5 text-right">Acciones</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (item of materials(); track item._id) {
+        <tr class="table-row" [class.table-row-inactive]="!trashView() && !item.isActive" [class.table-row-selected]="isSelected(item._id)">
+          @if (selectable()) {
+            <td class="py-4 pl-5">
+              <input type="checkbox" class="checkbox" [attr.aria-label]="'Seleccionar ' + item.name" [checked]="isSelected(item._id)" (change)="toggleSelect.emit(item._id)" />
+            </td>
+          }
+          <td class="px-5 py-4"><span class="font-semibold text-ink">{{ item.name }}</span></td>
+          @if (!trashView()) {
+            <td class="px-5 py-4"><span class="badge" [class]="item.isActive ? 'badge-success' : 'badge-muted'">{{ item.isActive ? 'Activo' : 'Inactivo' }}</span></td>
+          }
+          <td class="px-5 py-4">
+            <div class="flex justify-end gap-2">
+              @if (trashView()) {
+                <button type="button" (click)="restore.emit(item)" class="btn btn-ghost !px-3 !py-1.5 text-xs text-success">Restaurar</button>
+              } @else {
+                <a [routerLink]="['/admin/materials', item._id, 'editar']" class="btn btn-action btn-action-edit">Editar</a>
+                <button type="button" (click)="toggleActive.emit(item)" class="btn btn-action" [class.btn-action-deactivate]="item.isActive" [class.btn-action-activate]="!item.isActive">{{ item.isActive ? 'Desactivar' : 'Activar' }}</button>
+                <button type="button" (click)="remove.emit(item)" class="btn btn-action btn-action-delete">Eliminar</button>
+              }
+            </div>
+          </td>
+        </tr>
+      }
+    </tbody>
+  </table>
+</div>

@@ -1,52 +1,84 @@
-<section class="page-enter flex flex-col gap-8">
+<section class="page-enter flex flex-col gap-8 pb-20">
   <app-page-header
     eyebrow="Administración"
     [title]="trashView() ? 'Papelera de variantes' : 'Variantes de impresión'"
-    description="Gestiona SKU, material, color y costes de fabricación."
+    [description]="!loaded() ? 'Cargando variantes…' : total() + (total() === 1 ? ' variante' : ' variantes') + (trashView() ? ' en la papelera' : '')"
   >
     @if (trashView()) {
-      <button (click)="showTrash(false)" class="btn btn-secondary">Volver a variantes</button>
+      <button type="button" (click)="setTrashView(false)" class="btn btn-secondary">Volver a variantes</button>
     } @else {
-      <button (click)="showTrash(true)" class="btn btn-secondary">Papelera</button>
-      <button (click)="create()" class="btn btn-primary">+ Nueva variante</button>
+      <button type="button" (click)="setTrashView(true)" class="btn btn-secondary">Papelera</button>
+      <a routerLink="/admin/print-variants/nueva" class="btn btn-primary">+ Nueva variante</a>
     }
   </app-page-header>
 
-  <div class="flex max-w-md items-center gap-3">
-    <label for="variants-search" class="sr-only">Buscar variante por nombre de impresión</label>
-    <input
-      id="variants-search"
-      type="search"
-      class="input"
-      placeholder="Buscar por nombre de impresión…"
-      [value]="search()"
-      (input)="onSearch($any($event.target).value)"
-    />
+  <div class="flex flex-wrap items-end gap-3">
+    <div class="w-full max-w-sm">
+      <app-search-input [value]="search()" placeholder="Buscar por nombre de impresión…" (valueChange)="onSearch($event)" />
+    </div>
+    <label class="flex flex-col gap-1.5 text-sm text-ink-muted">
+      Material
+      <select class="input !w-40" [value]="filters()['materialId'] || ''" (change)="setFilter('materialId', $any($event.target).value)">
+        <option value="">Todos</option>
+        @for (material of materials.items(); track material._id) {
+          <option [value]="material._id">{{ material.name }}</option>
+        }
+      </select>
+    </label>
+    <label class="flex flex-col gap-1.5 text-sm text-ink-muted">
+      Precio mín. (€)
+      <input type="number" min="0" step="0.01" class="input !w-28" [value]="filters()['minPrice'] || ''" (change)="setPrice('minPrice', $any($event.target).value)" />
+    </label>
+    <label class="flex flex-col gap-1.5 text-sm text-ink-muted">
+      Precio máx. (€)
+      <input type="number" min="0" step="0.01" class="input !w-28" [value]="filters()['maxPrice'] || ''" (change)="setPrice('maxPrice', $any($event.target).value)" />
+    </label>
+    @if (!trashView()) {
+      <label class="flex flex-col gap-1.5 text-sm text-ink-muted">
+        Estado
+        <select class="input !w-32" [value]="filters()['isActive'] || ''" (change)="setFilter('isActive', $any($event.target).value)">
+          <option value="">Todas</option>
+          <option value="true">Activas</option>
+          <option value="false">Inactivas</option>
+        </select>
+      </label>
+    }
+    @if (hasFilters()) {
+      <button type="button" class="btn btn-ghost" (click)="clearFilters()">Limpiar filtros</button>
+    }
   </div>
 
   @if (!loaded() && !error()) {
-    <div class="card p-10 text-center text-ink-muted">Cargando variantes…</div>
-  }
-
-  @if (error() && !variants().length) {
+    <app-table-skeleton [rows]="6" />
+  } @else if (error() && !items().length) {
     <app-error-state title="No se pudieron cargar las variantes" [message]="error()!" (retry)="retry()" />
-  }
-
-  @if (loaded() && !variants().length && !error()) {
+  } @else if (!items().length) {
     <app-empty-state
-      [title]="search() ? 'Sin resultados' : trashView() ? 'La papelera está vacía' : 'Todavía no hay variantes'"
-      [message]="search()
-        ? 'Ninguna variante coincide con la búsqueda.'
+      [title]="hasFilters() ? 'Sin resultados' : trashView() ? 'La papelera está vacía' : 'Todavía no hay variantes'"
+      [message]="hasFilters()
+        ? 'Ninguna variante coincide con los filtros.'
         : trashView() ? 'Las variantes eliminadas aparecerán aquí.' : 'Crea una variante y relaciónala con una impresión y un material.'"
     >
-      @if (!trashView() && !search()) {
-        <button (click)="create()" class="btn btn-primary">Crear variante</button>
+      @if (!trashView() && !hasFilters()) {
+        <a routerLink="/admin/print-variants/nueva" class="btn btn-primary">Crear variante</a>
       }
     </app-empty-state>
-  }
-
-  @if (variants().length) {
-    <app-print-variant-table [variants]="variants()" [trashView]="trashView()" (remove)="remove($event)" (toggleActive)="toggle($event)" (restore)="restore($event)" />
+  } @else {
+    <app-print-variant-table
+      [variants]="items()"
+      [trashView]="trashView()"
+      [selectedIds]="selected()"
+      [sort]="sort()"
+      [dir]="dir()"
+      (toggleSelect)="toggleSelect($event)"
+      (toggleAll)="toggleAll()"
+      (sortChange)="onSort($event)"
+      (remove)="remove($event)"
+      (toggleActive)="toggle($event)"
+      (restore)="restore($event)"
+    />
     <app-pagination [page]="page()" [totalPages]="totalPages()" (pageChange)="onPage($event)" />
   }
+
+  <app-bulk-action-bar [count]="selectedCount()" [trashView]="trashView()" [busy]="bulkBusy()" (action)="runBulk($event)" (clear)="clearSelection()" />
 </section>

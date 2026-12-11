@@ -7,7 +7,7 @@ import { UserAvatar } from '../../../shared/components/user-avatar/user-avatar';
 interface NavLink {
   label: string;
   path: string;
-  icon: 'home' | 'catalog' | 'tag' | 'layers' | 'cube' | 'shield' | 'users' | 'user' | 'chat' | 'orders';
+  icon: 'home' | 'catalog' | 'tag' | 'layers' | 'cube' | 'shield' | 'users' | 'user' | 'chat' | 'orders' | 'ticket' | 'audit';
   adminOnly?: boolean;
 }
 
@@ -45,6 +45,14 @@ export class Sidebar {
       links: [{ label: 'Impresiones', path: '/impresiones', icon: 'catalog', adminOnly: true }],
     },
     {
+      title: 'Ventas',
+      links: [
+        { label: 'Pedidos', path: '/admin/orders', icon: 'orders', adminOnly: true },
+        { label: 'Cupones', path: '/admin/coupons', icon: 'ticket', adminOnly: true },
+        { label: 'Comentarios', path: '/admin/reviews', icon: 'chat', adminOnly: true },
+      ],
+    },
+    {
       title: 'Administración',
       links: [
         { label: 'Categorías', path: '/admin/categories', icon: 'tag', adminOnly: true },
@@ -52,8 +60,7 @@ export class Sidebar {
         { label: 'Variantes', path: '/admin/print-variants', icon: 'cube', adminOnly: true },
         { label: 'Roles', path: '/admin/roles', icon: 'shield', adminOnly: true },
         { label: 'Usuarios', path: '/admin/users', icon: 'users', adminOnly: true },
-        { label: 'Pedidos', path: '/admin/orders', icon: 'orders', adminOnly: true },
-        { label: 'Comentarios', path: '/admin/reviews', icon: 'chat', adminOnly: true },
+        { label: 'Auditoría', path: '/admin/audit', icon: 'audit', adminOnly: true },
       ],
     },
     {

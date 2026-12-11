@@ -1,6 +1,7 @@
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { Role, RolePayload, RoleUpdatePayload } from '../models/role.model';
+import { AdminPageQuery, BulkAction, BulkResult, Page, toPageParams } from '../models/page.model';
 import { ApiService } from './api.service';
 
 @Injectable({ providedIn: 'root' })
@@ -25,5 +26,12 @@ export class RolesService {
   }
   restore(id: string): Observable<Role> {
     return this.api.patch<Role>(`${this.resource}/${id}/restore`, {});
+  }
+
+  getPage(query: AdminPageQuery): Observable<Page<Role>> {
+    return this.api.get<Page<Role>>(`${this.resource}/page`, toPageParams(query), { silent: true });
+  }
+  bulk(ids: string[], action: BulkAction): Observable<BulkResult> {
+    return this.api.patch<BulkResult>(`${this.resource}/bulk`, { ids, action });
   }
 }

@@ -3,9 +3,13 @@ const Category = require('../models/category.model');
 const { AppError } = require('../utils/app.error');
 const { generateSlug } = require('../utils/slug.util');
 const { attachDependencyIssues } = require('../utils/dependency-issues.util');
-const { escapeRegex } = require('../utils/search.util');
+const { buildSort, buildViewFilter, searchRegex, toPage, toSkipLimit } = require('../utils/pagination.util');
 const dependencyRestriction = require('./dependency-restriction.service');
 const identifiers = require('./variant-identifiers.service');
+const audit = require('./audit.service');
+const { runBulk } = require('./bulk.service');
+
+const ENTITY = 'Print';
 
 const DEPENDENCIES = [{
   field: 'categoryId',
@@ -23,19 +27,19 @@ class PrintService {
     return attachDependencyIssues(await repository.findSoftDeleted(), DEPENDENCIES);
   }
 
-  async getPage({ search, view, page, limit }) {
-    const filter = { deletedAt: view === 'trash' ? { $ne: null } : null };
-
-    if (search) {
-      filter.name = { $regex: escapeRegex(search), $options: 'i' };
-    }
+  async getPage({ search, view, page, limit, sort, dir, categoryId, status, isActive }) {
+    const filter = buildViewFilter(view);
+    if (search) filter.name = searchRegex(search);
+    if (categoryId) filter.categoryId = categoryId;
+    if (status) filter.status = status;
+    if (isActive !== undefined) filter.isActive = isActive;
 
     const [items, total] = await Promise.all([
-      repository.findPage(filter, { skip: (page - 1) * limit, limit }),
+      repository.findPage(filter, { ...toSkipLimit(page, limit), sort: buildSort(sort, dir) }),
       repository.countPage(filter)
     ]);
 
-    return { items: attachDependencyIssues(items, DEPENDENCIES), total, page, limit };
+    return toPage(attachDependencyIssues(items, DEPENDENCIES), total, page, limit);
   }
 
   async getById(id) {
@@ -68,7 +72,9 @@ class PrintService {
       await repository.replaceImages(print._id, images, print.name);
     }
 
-    return repository.findById(print._id);
+    const created = await repository.findById(print._id);
+    await audit.record({ action: 'create', entity: ENTITY, entityId: print._id, after: created });
+    return created;
   }
 
   async update(id, body) {
@@ -89,7 +95,7 @@ class PrintService {
 
     cleanData.updatedAt = new Date();
 
-    const previous = await repository.findByIdWithDeleted(id);
+    const previous = await repository.findById(id);
     const print = await repository.updateById(id, cleanData);
 
     if (!print) {
@@ -100,34 +106,63 @@ class PrintService {
       await identifiers.refreshForPrint(id);
     }
 
+    let result = print;
     if (images !== undefined) {
       await repository.replaceImages(id, images, print.name);
-      return repository.findById(id);
+      result = await repository.findById(id);
     }
 
-    return print;
+    await audit.record({ action: 'update', entity: ENTITY, entityId: id, before: previous, after: result });
+    return result;
   }
 
   async setActive(id) {
+    const print = await this.findWithDeletedOrFail(id);
+    return this.applyActive(print, !print.isActive);
+  }
+
+  /** Activa o desactiva sin alternar: si ya está en ese estado no hace nada (acciones en bloque). */
+  async setActiveTo(id, active) {
+    const print = await this.findWithDeletedOrFail(id);
+    if (print.isActive === active) return print;
+    return this.applyActive(print, active);
+  }
+
+  async applyActive(print, newActive) {
+    if (print.deletedAt) {
+      throw new AppError('No se puede activar una impresión eliminada', 400, 'PRINT_DELETED');
+    }
+
+    if (newActive) {
+      await this.ensureCategoryExists(print.categoryId);
+    } else {
+      await dependencyRestriction.assertPrintHasNoVariants(print._id);
+    }
+    const updated = await repository.setActiveById(print._id, newActive);
+    await audit.record({
+      action: newActive ? 'activate' : 'deactivate',
+      entity: ENTITY,
+      entityId: print._id,
+      before: { isActive: print.isActive },
+      after: { isActive: newActive },
+      entityLabel: print.name
+    });
+
+    return updated;
+  }
+
+  async findWithDeletedOrFail(id) {
     const print = await repository.findByIdWithDeleted(id);
 
     if (!print) {
       throw new AppError('Impresión no encontrada', 404, 'PRINT_NOT_FOUND');
     }
 
-    if (print.deletedAt) {
-      throw new AppError('No se puede activar una impresión eliminada', 400, 'PRINT_DELETED');
-    }
+    return print;
+  }
 
-    const newActive = !print.isActive;
-    if (newActive) {
-      await this.ensureCategoryExists(print.categoryId);
-    } else {
-      await dependencyRestriction.assertPrintHasNoVariants(id);
-    }
-    const updated = await repository.setActiveById(id, newActive);
-
-    return updated;
+  async bulk(body, requesterId) {
+    return runBulk(this, body, requesterId);
   }
 
   async softDelete(id) {
@@ -143,6 +178,7 @@ class PrintService {
 
     await dependencyRestriction.assertPrintHasNoVariants(id);
     const print = await repository.softDelete(id);
+    await audit.record({ action: 'soft_delete', entity: ENTITY, entityId: id, entityLabel: existing.name });
 
     return { message: 'Impresión eliminada correctamente', data: print };
   }
@@ -167,6 +203,7 @@ class PrintService {
     }
 
     const restored = await repository.restoreById(id);
+    await audit.record({ action: 'restore', entity: ENTITY, entityId: id, entityLabel: print.name });
 
     return { message: 'Impresión restaurada correctamente', data: restored };
   }

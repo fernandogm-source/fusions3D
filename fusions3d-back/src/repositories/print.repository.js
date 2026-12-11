@@ -1,6 +1,7 @@
 const Print = require('../models/print.model');
 const Image = require('../models/image.model');
 require('../models/category.model');
+const { withTransaction } = require('../utils/transaction.util');
 
 const POPULATE = [
   { path: 'categoryId', select: 'name slug deletedAt isActive' },
@@ -25,8 +26,8 @@ class PrintRepository {
     return Print.countDocuments(filter);
   }
 
-  async findPage(filter, { skip, limit }) {
-    return Print.find(filter).sort({ name: 1, _id: 1 }).skip(skip).limit(limit).populate(POPULATE).lean();
+  async findPage(filter, { skip, limit, sort = { name: 1, _id: 1 } }) {
+    return Print.find(filter).sort(sort).skip(skip).limit(limit).populate(POPULATE).lean();
   }
 
   async findById(id) {
@@ -45,22 +46,39 @@ class PrintRepository {
     return Print.create(data);
   }
 
-  async replaceImages(id, imageUrls, altText) {
-    await Image.deleteMany({ entityType: 'Print', entityId: id });
+  /**
+   * Sustituye las imágenes de la impresión en una transacción. Acepta URLs sueltas (formato antiguo)
+   * u objetos `{ imageUrl, altText, isCover }`. El orden del array es la posición; si ninguna se
+   * marca como portada, lo es la primera. Las URLs repetidas se ignoran.
+   */
+  async replaceImages(id, images, defaultAltText) {
+    const seen = new Set();
+    const normalized = [];
+    for (const image of images) {
+      const entry = typeof image === 'string' ? { imageUrl: image } : image;
+      const imageUrl = entry.imageUrl.trim();
+      if (seen.has(imageUrl)) continue;
+      seen.add(imageUrl);
+      normalized.push({ imageUrl, altText: entry.altText?.trim() || defaultAltText, isCover: entry.isCover === true });
+    }
 
-    const uniqueImageUrls = [...new Set(imageUrls)];
-    if (uniqueImageUrls.length === 0) return;
+    const coverIndex = Math.max(0, normalized.findIndex((image) => image.isCover));
 
-    await Image.insertMany(uniqueImageUrls.map((imageUrl, position) => ({
-      entityType: 'Print',
-      entityId: id,
-      imageUrl,
-      altText,
-      position,
-      isCover: position === 0,
-      status: 'published',
-      isActive: true
-    })));
+    await withTransaction(async (session) => {
+      await Image.deleteMany({ entityType: 'Print', entityId: id }, { session });
+      if (normalized.length === 0) return;
+
+      await Image.insertMany(normalized.map((image, position) => ({
+        entityType: 'Print',
+        entityId: id,
+        imageUrl: image.imageUrl,
+        altText: image.altText,
+        position,
+        isCover: position === coverIndex,
+        status: 'published',
+        isActive: true
+      })), { session });
+    });
   }
 
   async updateById(id, data) {

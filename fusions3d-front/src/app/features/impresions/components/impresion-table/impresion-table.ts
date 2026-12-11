@@ -2,6 +2,8 @@ import { Component, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Impresion, ImpresionStatus } from '../../../../core/models/impresion.model';
 import { placeholderImage } from '../../../../shared/utils/placeholder-image.util';
+import { AdminTableBase } from '../../../../shared/components/admin-list/admin-table-base';
+import { SortHeader } from '../../../../shared/components/sort-header/sort-header';
 
 const STATUS_LABELS: Record<ImpresionStatus, string> = {
   published: 'Publicado',
@@ -20,11 +22,12 @@ const STATUS_CLASSES: Record<ImpresionStatus, string> = {
 /** Tabla de impresiones para el panel de administración. */
 @Component({
   selector: 'app-impresion-table',
-  imports: [RouterLink],
+  imports: [RouterLink, SortHeader],
   templateUrl: './impresion-table.html',
 })
-export class ImpresionTable {
+export class ImpresionTable extends AdminTableBase<Impresion> {
   readonly impresions = input.required<Impresion[]>();
+  readonly rows = this.impresions;
   readonly deletedMode = input(false);
   readonly delete = output<Impresion>();
   readonly toggleActive = output<Impresion>();

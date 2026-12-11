@@ -25,6 +25,32 @@ class UserRepository {
       .lean();
   }
 
+  /** Condiciones `$or` de búsqueda: email, nombre de usuario o nombre del perfil. */
+  async buildSearchConditions(search) {
+    const pattern = new RegExp(escapeRegex(search), 'i');
+    const userIdsByName = await Profile.find({ name: pattern }).limit(500).distinct('userId');
+    return [{ email: pattern }, { username: pattern }, { _id: { $in: userIdsByName } }];
+  }
+
+  async countPage(filter) {
+    return User.countDocuments(filter);
+  }
+
+  async findPage(filter, { skip, limit, sort }) {
+    return User.find(filter)
+      .select('-password -passwordHash')
+      .sort(sort)
+      .skip(skip)
+      .limit(limit)
+      .populate({ path: 'role', select: 'name' })
+      .lean()
+      .then((users) => users.map((user) => ({
+        ...user,
+        role: user.role?._id ? String(user.role._id) : user.role,
+        roleName: user.role?.name ?? null
+      })));
+  }
+
   async findSoftDeleted() {
     return User.find({ deletedAt: { $ne: null } }).select('-password -passwordHash').sort({ email: 1 }).lean();
   }

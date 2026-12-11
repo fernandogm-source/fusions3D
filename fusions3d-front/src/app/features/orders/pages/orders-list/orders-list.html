@@ -1,0 +1,119 @@
+<section class="page-enter flex flex-col gap-8">
+  <app-page-header
+    eyebrow="Ventas"
+    title="Pedidos"
+    [description]="!loaded() ? 'Cargando pedidos…' : total() + (total() === 1 ? ' pedido' : ' pedidos') + (hasFilters() ? ' con estos filtros' : ' en total')"
+  >
+    <button type="button" class="btn btn-secondary" (click)="showToPrepare()">Pendientes de preparar</button>
+  </app-page-header>
+
+  @if (query().userId) {
+    <div class="flex flex-wrap items-center gap-3 rounded-lg border border-brand/30 bg-brand/5 px-4 py-3 text-sm">
+      <span class="text-ink-muted">Pedidos de</span>
+      @if (filterUser(); as user) {
+        <a [routerLink]="['/admin/users', user._id]" class="font-semibold text-ink hover:text-brand-light">{{ user.username }} · {{ user.email }}</a>
+      } @else {
+        <span class="font-mono text-xs text-ink">{{ query().userId }}</span>
+      }
+      <button type="button" class="btn btn-ghost ml-auto !px-3 !py-1 text-xs" (click)="setFilter('userId', '')">Ver todos los clientes</button>
+    </div>
+  }
+
+  <form class="card grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4" (submit)="$event.preventDefault()">
+    <div class="flex flex-col gap-1.5 sm:col-span-2">
+      <span class="text-sm font-medium text-ink-muted">Buscar</span>
+      <app-search-input [value]="query().search" placeholder="Código de pedido, email o usuario…" (valueChange)="setFilter('search', $event)" />
+    </div>
+    <label class="flex flex-col gap-1.5 text-sm font-medium text-ink-muted">
+      Pago
+      <select class="input" [value]="query().status" (change)="setFilter('status', $any($event.target).value)">
+        <option value="">Todos</option>
+        <option value="pending">Pendiente</option>
+        <option value="paid">Pagado</option>
+        <option value="cancelled">Cancelado</option>
+      </select>
+    </label>
+    <label class="flex flex-col gap-1.5 text-sm font-medium text-ink-muted">
+      Envío
+      <select class="input" [value]="query().fulfillmentStatus" (change)="setFilter('fulfillmentStatus', $any($event.target).value)">
+        <option value="">Todos</option>
+        @for (option of fulfillmentOptions; track option.value) { <option [value]="option.value">{{ option.label }}</option> }
+      </select>
+    </label>
+    <label class="flex flex-col gap-1.5 text-sm font-medium text-ink-muted">
+      Desde
+      <input type="date" class="input" [value]="query().from" (change)="setFilter('from', $any($event.target).value)" />
+    </label>
+    <label class="flex flex-col gap-1.5 text-sm font-medium text-ink-muted">
+      Hasta
+      <input type="date" class="input" [value]="query().to" (change)="setFilter('to', $any($event.target).value)" />
+    </label>
+    <label class="flex flex-col gap-1.5 text-sm font-medium text-ink-muted">
+      Importe mín. (€)
+      <input type="number" min="0" step="0.01" class="input" [value]="query().minAmount" (change)="setFilter('minAmount', $any($event.target).value)" />
+    </label>
+    <label class="flex flex-col gap-1.5 text-sm font-medium text-ink-muted">
+      Importe máx. (€)
+      <input type="number" min="0" step="0.01" class="input" [value]="query().maxAmount" (change)="setFilter('maxAmount', $any($event.target).value)" />
+    </label>
+    @if (hasFilters()) {
+      <div class="sm:col-span-2 lg:col-span-4">
+        <button type="button" (click)="clearFilters()" class="btn btn-secondary">Limpiar filtros</button>
+      </div>
+    }
+  </form>
+
+  @if (invalidRange()) {
+    <p role="alert" class="rounded-lg border border-danger/25 bg-danger/10 px-4 py-3 text-sm text-danger">
+      La fecha inicial no puede ser posterior a la final.
+    </p>
+  }
+
+  @if (!loaded() && !error()) {
+    <app-table-skeleton [rows]="8" />
+  } @else if (error() && !orders().length) {
+    <app-error-state title="No se han podido cargar los pedidos" [message]="error()!" (retry)="retry()" />
+  } @else if (!orders().length) {
+    <app-empty-state title="No hay pedidos" [message]="hasFilters() ? 'Ningún pedido coincide con los filtros.' : 'Todavía no se ha realizado ningún pedido.'" />
+  } @else {
+    <div class="card overflow-x-auto p-0" [attr.aria-busy]="loading()">
+      <table class="w-full min-w-[860px] border-collapse text-left text-sm">
+        <thead>
+          <tr class="table-head">
+            <th scope="col" class="px-5 py-3.5" appSortHeader="code" [activeSort]="sort()" [activeDir]="dir()" (sortChange)="onSort($event)">Pedido</th>
+            <th scope="col" class="px-5 py-3.5">Cliente</th>
+            <th scope="col" class="px-5 py-3.5" appSortHeader="createdAt" [activeSort]="sort()" [activeDir]="dir()" (sortChange)="onSort($event)">Fecha</th>
+            <th scope="col" class="px-5 py-3.5">Pago</th>
+            <th scope="col" class="px-5 py-3.5">Envío</th>
+            <th scope="col" class="px-5 py-3.5 text-right" appSortHeader="amount" [activeSort]="sort()" [activeDir]="dir()" (sortChange)="onSort($event)">Importe</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (order of orders(); track order.id) {
+            <tr class="table-row">
+              <td class="px-5 py-3.5">
+                <a [routerLink]="['/admin/orders', order.id]" class="font-mono font-medium text-ink hover:text-brand-light">{{ order.code }}</a>
+                @if (order.couponCode) { <p class="mt-0.5 text-xs text-ink-faint">Cupón {{ order.couponCode }}</p> }
+              </td>
+              <td class="px-5 py-3.5">
+                @if (order.user) {
+                  <a [routerLink]="['/admin/users', order.user.id]" class="text-ink hover:text-brand-light">{{ order.user.username }}</a>
+                  <p class="text-xs text-ink-faint">{{ order.user.email }}</p>
+                } @else { <span class="text-ink-faint">—</span> }
+              </td>
+              <td class="whitespace-nowrap px-5 py-3.5 text-ink-muted">{{ order.createdAt | date: 'dd/MM/yyyy HH:mm' }}</td>
+              <td class="px-5 py-3.5"><span class="badge" [class]="statusBadge(order.status)">{{ statusLabel(order.status) }}</span></td>
+              <td class="px-5 py-3.5">
+                @if (order.status === 'paid') {
+                  <span class="badge" [class]="fulfillmentBadge(order.fulfillmentStatus)">{{ fulfillmentLabel(order.fulfillmentStatus) }}</span>
+                } @else { <span class="text-ink-faint">—</span> }
+              </td>
+              <td class="px-5 py-3.5 text-right font-semibold tabular-nums text-ink">{{ price(order.amount) }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <app-pagination [page]="page()" [totalPages]="totalPages()" (pageChange)="onPage($event)" />
+  }
+</section>

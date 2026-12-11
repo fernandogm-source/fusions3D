@@ -114,7 +114,7 @@ export class ReviewsPrintsPage {
     const next = { ...this.query(), ...changes };
     void this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { ...toAdminListParams({ ...next, trash: false }), sort: next.sort === 'name' ? null : next.sort },
+      queryParams: { ...toAdminListParams({ search: next.search, page: next.page, trash: false, sort: null, dir: null, filters: {} }), sort: next.sort === 'name' ? null : next.sort },
       replaceUrl,
     });
   }

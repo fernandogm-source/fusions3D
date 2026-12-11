@@ -16,6 +16,7 @@ const Print = require('../../src/models/print.model');
 const PrintVariant = require('../../src/models/printVariant.model');
 const Role = require('../../src/models/role.model');
 const User = require('../../src/models/user.model');
+const Profile = require('../../src/models/profile.model');
 const Cart = require('../../src/models/cart.model');
 const CartItem = require('../../src/models/cart-item.model');
 const Order = require('../../src/models/order.model');
@@ -54,6 +55,12 @@ async function seed() {
   const role = await Role.create({ name: 'USER' });
   const ana = await User.create({ email: 'ana@test.com', username: 'ana', passwordHash: 'hash', role: role._id });
   const luis = await User.create({ email: 'luis@test.com', username: 'luis', passwordHash: 'hash', role: role._id });
+
+  // El checkout exige una dirección de envío en el perfil.
+  await Profile.create([
+    { userId: ana._id, name: 'Ana', addresses: [{ street: 'Calle Mayor 1', city: 'Valencia', postalCode: '46001', country: 'España', isDefault: true }] },
+    { userId: luis._id, name: 'Luis', addresses: [{ street: 'Calle Mayor 1', city: 'Valencia', postalCode: '46001', country: 'España', isDefault: true }] }
+  ]);
 
   anaId = ana._id;
   tokenAna = signAccessToken(ana._id, role._id).token;
@@ -259,7 +266,7 @@ test('reutilizar una clave con otro cuerpo devuelve 422', async () => {
   const key = randomUUID();
   await request('POST', '/api/checkout', tokenAna, undefined, { 'Idempotency-Key': key });
 
-  const { status, body } = await request('POST', '/api/checkout', tokenAna, { extra: true }, { 'Idempotency-Key': key });
+  const { status, body } = await request('POST', '/api/checkout', tokenAna, { couponCode: 'OTRO10' }, { 'Idempotency-Key': key });
 
   assert.equal(status, 422);
   assert.equal(body.error.code, 'IDEMPOTENCY_KEY_REUSED');

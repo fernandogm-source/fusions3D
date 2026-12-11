@@ -1,11 +1,27 @@
 const { z } = require('zod');
 
 const objectIdRegex = /^[a-f\d]{24}$/i;
+const imageUrlSchema = z.string().trim().url('Cada imagen debe tener una URL válida').refine(
+  (url) => /^https?:\/\//i.test(url),
+  'La URL de la imagen debe usar HTTP o HTTPS'
+);
+
+/**
+ * Imágenes de la impresión, en orden. Cada una puede ser una URL (formato antiguo) o un objeto
+ * con texto alternativo y portada. Solo puede haber una portada.
+ */
 const imageUrlsSchema = z.array(
-  z.string().url('Cada imagen debe tener una URL válida').refine(
-    (url) => /^https?:\/\//i.test(url),
-    'La URL de la imagen debe usar HTTP o HTTPS'
-  )
+  z.union([
+    imageUrlSchema,
+    z.object({
+      imageUrl: imageUrlSchema,
+      altText: z.string().trim().max(150, 'El texto alternativo no puede superar los 150 caracteres').optional(),
+      isCover: z.boolean().optional()
+    }).strict()
+  ])
+).max(20, 'Máximo 20 imágenes por impresión').refine(
+  (images) => images.filter((image) => typeof image === 'object' && image.isCover).length <= 1,
+  'Solo puede haber una imagen de portada'
 );
 
 const createPrintSchema = z.object({

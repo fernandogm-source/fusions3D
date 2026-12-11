@@ -1,35 +1,62 @@
 <div class="card overflow-x-auto p-0">
-  <table class="w-full min-w-[640px] border-collapse text-left text-sm">
+  <table class="w-full min-w-[760px] border-collapse text-left text-sm">
     <thead>
       <tr class="table-head">
-        <th class="px-5 py-3.5">Usuario</th>
-        <th class="px-5 py-3.5">Correo</th>
-        <th class="px-5 py-3.5">Rol</th>
-        @if (!trashView()) { <th class="px-5 py-3.5">Estado</th> }
-        <th class="px-5 py-3.5 text-right">Acciones</th>
+        @if (selectable()) {
+          <th scope="col" class="w-10 py-3.5 pl-5">
+            <input type="checkbox" class="checkbox" aria-label="Seleccionar todos los usuarios de la página" [checked]="allSelected()" [indeterminate]="someSelected()" (change)="toggleAll.emit()" />
+          </th>
+        }
+        <th scope="col" class="px-5 py-3.5" appSortHeader="username" [activeSort]="sort()" [activeDir]="dir()" (sortChange)="sortChange.emit($event)">Usuario</th>
+        <th scope="col" class="px-5 py-3.5" appSortHeader="email" [activeSort]="sort()" [activeDir]="dir()" (sortChange)="sortChange.emit($event)">Correo</th>
+        <th scope="col" class="px-5 py-3.5">Rol</th>
+        <th scope="col" class="px-5 py-3.5" appSortHeader="createdAt" [activeSort]="sort()" [activeDir]="dir()" (sortChange)="sortChange.emit($event)">Alta</th>
+        @if (!trashView()) { <th scope="col" class="px-5 py-3.5">Estado</th> }
+        <th scope="col" class="px-5 py-3.5 text-right">Acciones</th>
       </tr>
     </thead>
     <tbody>
       @for (user of users(); track user._id) {
-        <tr class="table-row" [class.table-row-inactive]="!trashView() && !user.isActive">
+        <tr class="table-row" [class.table-row-inactive]="!trashView() && !user.isActive" [class.table-row-selected]="isSelected(user._id)">
+          @if (selectable()) {
+            <td class="py-4 pl-5">
+              <input
+                type="checkbox"
+                class="checkbox"
+                [attr.aria-label]="'Seleccionar ' + user.username"
+                [checked]="isSelected(user._id)"
+                [disabled]="isCurrentUser(user)"
+                [title]="isCurrentUser(user) ? 'No puedes aplicar acciones en bloque a tu propia cuenta' : ''"
+                (change)="toggleSelect.emit(user._id)"
+              />
+            </td>
+          }
           <td class="px-5 py-4">
-            <span class="font-semibold text-ink">{{ user.username }}</span>
+            @if (!trashView()) {
+              <a [routerLink]="['/admin/users', user._id]" class="font-semibold text-ink hover:text-brand-light">{{ user.username }}</a>
+            } @else {
+              <span class="font-semibold text-ink">{{ user.username }}</span>
+            }
             @if (isCurrentUser(user)) { <span class="ml-2 badge badge-brand">Tú</span> }
           </td>
           <td class="px-5 py-4 text-ink-muted">{{ user.email }}</td>
-          <td class="px-5 py-4 text-ink-muted">{{ roleName(user) }}</td>
+          <td class="px-5 py-4">
+            <span class="badge" [class]="user.roleName === 'ADMIN' ? 'badge-brand' : 'badge-muted'">{{ user.roleName ?? 'Rol no disponible' }}</span>
+          </td>
+          <td class="px-5 py-4 text-ink-muted">{{ user.createdAt | date: 'dd/MM/yyyy' }}</td>
           @if (!trashView()) {
             <td class="px-5 py-4"><span class="badge" [class]="user.isActive ? 'badge-success' : 'badge-muted'">{{ user.isActive ? 'Activo' : 'Inactivo' }}</span></td>
           }
           <td class="px-5 py-4">
             <div class="flex justify-end gap-2">
               @if (trashView()) {
-                <button (click)="restore.emit(user)" class="btn btn-ghost !px-3 !py-1.5 text-xs text-success">Restaurar</button>
+                <button type="button" (click)="restore.emit(user)" class="btn btn-ghost !px-3 !py-1.5 text-xs text-success">Restaurar</button>
               } @else {
+                <a [routerLink]="['/admin/users', user._id]" class="btn btn-ghost !px-3 !py-1.5 text-xs">Ficha</a>
                 <a [routerLink]="['/admin/users', user._id, 'editar']" class="btn btn-action btn-action-edit">Editar</a>
                 @if (!isCurrentUser(user)) {
-                  <button (click)="toggleActive.emit(user)" class="btn btn-action" [class.btn-action-deactivate]="user.isActive" [class.btn-action-activate]="!user.isActive">{{ user.isActive ? 'Desactivar' : 'Activar' }}</button>
-                  <button (click)="remove.emit(user)" class="btn btn-action btn-action-delete">Eliminar</button>
+                  <button type="button" (click)="toggleActive.emit(user)" class="btn btn-action" [class.btn-action-deactivate]="user.isActive" [class.btn-action-activate]="!user.isActive">{{ user.isActive ? 'Desactivar' : 'Activar' }}</button>
+                  <button type="button" (click)="remove.emit(user)" class="btn btn-action btn-action-delete">Eliminar</button>
                 }
               }
             </div>

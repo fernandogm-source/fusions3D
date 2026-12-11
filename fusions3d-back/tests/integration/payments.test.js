@@ -22,6 +22,7 @@ const Print = require('../../src/models/print.model');
 const PrintVariant = require('../../src/models/printVariant.model');
 const Role = require('../../src/models/role.model');
 const User = require('../../src/models/user.model');
+const Profile = require('../../src/models/profile.model');
 const Cart = require('../../src/models/cart.model');
 const CartItem = require('../../src/models/cart-item.model');
 const Order = require('../../src/models/order.model');
@@ -112,6 +113,12 @@ async function seed() {
   const userRole = await Role.create({ name: 'USER' });
   const ana = await User.create({ email: 'ana@test.com', username: 'ana', passwordHash: 'hash', role: userRole._id });
   const luis = await User.create({ email: 'luis@test.com', username: 'luis', passwordHash: 'hash', role: userRole._id });
+
+  // El checkout exige una dirección de envío en el perfil.
+  await Profile.create([
+    { userId: ana._id, name: 'Ana', addresses: [{ street: 'Calle Mayor 1', city: 'Valencia', postalCode: '46001', country: 'España', isDefault: true }] },
+    { userId: luis._id, name: 'Luis', addresses: [{ street: 'Calle Mayor 1', city: 'Valencia', postalCode: '46001', country: 'España', isDefault: true }] }
+  ]);
 
   tokenAna = signAccessToken(ana._id, userRole._id).token;
   tokenLuis = signAccessToken(luis._id, userRole._id).token;

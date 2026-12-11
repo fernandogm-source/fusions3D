@@ -1,143 +1,71 @@
-import { Component, computed, inject, signal } from '@angular/core';
-import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router } from '@angular/router';
-import { catchError, debounceTime, distinctUntilChanged, EMPTY, finalize, firstValueFrom, map, merge, Subject, switchMap, tap } from 'rxjs';
+import { Component, inject } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { firstValueFrom, Observable } from 'rxjs';
+import { AdminPageQuery, BulkAction } from '../../../../core/models/page.model';
 import { PrintVariant } from '../../../../core/models/print-variant.model';
-import { ADMIN_PAGE_LIMIT } from '../../../../core/models/page.model';
 import { PrintVariantsService } from '../../../../core/services/print-variants.service';
-import { PrintVariantTable } from '../../components/print-variant-table/print-variant-table';
+import { MaterialsStore } from '../../../../core/store/materials.store';
+import { AdminPagedList } from '../../../../shared/components/admin-list/admin-paged-list';
+import { BulkActionBar } from '../../../../shared/components/bulk-action-bar/bulk-action-bar';
 import { EmptyState } from '../../../../shared/components/empty-state/empty-state';
 import { ErrorState } from '../../../../shared/components/error-state/error-state';
 import { PageHeader } from '../../../../shared/components/page-header/page-header';
 import { Pagination } from '../../../../shared/components/pagination/pagination';
+import { SearchInput } from '../../../../shared/components/search-input/search-input';
+import { TableSkeleton } from '../../../../shared/components/skeleton/table-skeleton/table-skeleton';
 import { confirmAction, showError, showSuccess } from '../../../../shared/utils/alert.util';
 import { getErrorMessage } from '../../../../shared/utils/error-message.util';
-import { AdminListQuery, parseAdminListQuery, toAdminListParams } from '../../../../shared/utils/admin-list-query.util';
+import { PrintVariantTable } from '../../components/print-variant-table/print-variant-table';
 
-/**
- * Variantes en el panel. La URL (`search`, `page`, `trash`) es la fuente de verdad:
- * cada cambio lanza una sola petición, cancela la anterior y mantiene visibles los resultados previos.
- */
+/** Variantes en el panel: búsqueda por impresión, filtros por material, precio y estado, orden y acciones en bloque. */
 @Component({
   selector: 'app-print-variants-list',
-  imports: [PrintVariantTable, EmptyState, ErrorState, PageHeader, Pagination],
+  imports: [RouterLink, PrintVariantTable, EmptyState, ErrorState, PageHeader, Pagination, SearchInput, TableSkeleton, BulkActionBar],
   templateUrl: './print-variants-list.html',
 })
-export class PrintVariantsListPage {
+export class PrintVariantsListPage extends AdminPagedList<PrintVariant> {
   private readonly service = inject(PrintVariantsService);
-  private readonly router = inject(Router);
-  private readonly route = inject(ActivatedRoute);
-  private readonly search$ = new Subject<string>();
-  private readonly reload$ = new Subject<void>();
+  protected readonly materials = inject(MaterialsStore);
 
-  private readonly params = toSignal(this.route.queryParams, { initialValue: this.route.snapshot.queryParams });
-  protected readonly query = computed(() => parseAdminListQuery(this.params()));
-  protected readonly trashView = computed(() => this.query().trash);
-  protected readonly search = computed(() => this.query().search);
-  protected readonly page = computed(() => this.query().page);
-
-  protected readonly variants = signal<PrintVariant[]>([]);
-  protected readonly total = signal(0);
-  protected readonly loading = signal(false);
-  protected readonly loaded = signal(false);
-  protected readonly error = signal<string | null>(null);
-  protected readonly totalPages = computed(() => Math.ceil(this.total() / ADMIN_PAGE_LIMIT));
+  protected readonly defaultSort = 'sku';
+  protected override readonly filterKeys = ['materialId', 'minPrice', 'maxPrice', 'isActive'];
+  protected readonly entityPlural = 'variantes';
 
   constructor() {
-    this.search$
-      .pipe(debounceTime(300), distinctUntilChanged(), takeUntilDestroyed())
-      .subscribe((term) => this.update({ search: term, page: 1 }, true));
-
-    merge(toObservable(this.query), this.reload$.pipe(map(() => this.query())))
-      .pipe(
-        switchMap((query) => this.fetch(query)),
-        takeUntilDestroyed(),
-      )
-      .subscribe();
+    super();
+    void this.materials.loadAll();
   }
 
-  protected onSearch(value: string): void {
-    this.search$.next(value.trim());
-  }
+  protected fetchPage(query: AdminPageQuery) { return this.service.getPage(query); }
+  protected bulkRequest(ids: string[], action: BulkAction) { return this.service.bulk(ids, action); }
+  protected labelOf(variant: PrintVariant): string { return variant.sku; }
 
-  protected showTrash(value: boolean): void {
-    this.update({ trash: value, page: 1 });
+  /** Los importes se validan antes de ir a la URL: un valor no numérico se descarta. */
+  protected setPrice(key: 'minPrice' | 'maxPrice', value: string): void {
+    const number = Number(value.replace(',', '.'));
+    this.setFilter(key, value.trim() && Number.isFinite(number) && number >= 0 ? String(number) : '');
   }
-
-  protected onPage(page: number): void {
-    this.update({ page });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }
-
-  protected retry(): void {
-    this.reload$.next();
-  }
-
-  protected create(): void { void this.router.navigate(['/admin/print-variants/nueva']); }
 
   protected async remove(variant: PrintVariant): Promise<void> {
     if (!(await confirmAction({ title: '¿Eliminar variante?', text: `La variante ${variant.sku} se moverá a la papelera.`, confirmText: 'Sí, eliminar' }))) return;
+    await this.apply(this.service.softDelete(variant._id), 'Variante eliminada.');
+  }
+
+  protected toggle(variant: PrintVariant): Promise<void> {
+    return this.apply(this.service.toggleActive(variant._id), 'Estado de la variante actualizado.');
+  }
+
+  protected restore(variant: PrintVariant): Promise<void> {
+    return this.apply(this.service.restore(variant._id), 'Variante restaurada.');
+  }
+
+  private async apply(request: Observable<unknown>, message: string): Promise<void> {
     try {
-      await firstValueFrom(this.service.softDelete(variant._id));
-      showSuccess('Variante eliminada.');
-      this.reload$.next();
+      await firstValueFrom(request);
+      showSuccess(message);
+      this.reload();
     } catch (error) {
       showError(getErrorMessage(error));
     }
-  }
-
-  protected async toggle(variant: PrintVariant): Promise<void> {
-    try {
-      await firstValueFrom(this.service.toggleActive(variant._id));
-      showSuccess('Estado de la variante actualizado.');
-      this.reload$.next();
-    } catch (error) {
-      showError(getErrorMessage(error));
-    }
-  }
-
-  protected async restore(variant: PrintVariant): Promise<void> {
-    try {
-      await firstValueFrom(this.service.restore(variant._id));
-      showSuccess('Variante restaurada.');
-      this.reload$.next();
-    } catch (error) {
-      showError(getErrorMessage(error));
-    }
-  }
-
-  private fetch(query: AdminListQuery) {
-    this.loading.set(true);
-    this.error.set(null);
-
-    return this.service.getPage({
-      search: query.search || undefined,
-      view: query.trash ? 'trash' : 'catalog',
-      page: query.page,
-      limit: ADMIN_PAGE_LIMIT,
-    }).pipe(
-      tap((data) => {
-        if (!data.items.length && query.page > 1) {
-          this.update({ page: Math.max(1, Math.ceil(data.total / ADMIN_PAGE_LIMIT)) }, true);
-          return;
-        }
-        this.variants.set(data.items);
-        this.total.set(data.total);
-        this.loaded.set(true);
-      }),
-      catchError((error) => {
-        this.error.set(getErrorMessage(error));
-        return EMPTY;
-      }),
-      finalize(() => this.loading.set(false)),
-    );
-  }
-
-  private update(changes: Partial<AdminListQuery>, replaceUrl = false): void {
-    void this.router.navigate([], {
-      relativeTo: this.route,
-      queryParams: toAdminListParams({ ...this.query(), ...changes }),
-      replaceUrl,
-    });
   }
 }

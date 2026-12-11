@@ -1,0 +1,94 @@
+<section class="page-enter flex flex-col gap-8">
+  <app-page-header
+    eyebrow="Ventas"
+    [title]="id ? 'Editar cupón' : 'Nuevo cupón'"
+    [description]="id && coupon() ? 'Usado ' + coupon()!.usesCount + ' veces.' : 'Los clientes lo introducen en el carrito. Solo se admite un cupón por pedido.'"
+  />
+
+  <a routerLink="/admin/coupons" class="w-fit text-sm text-ink-muted hover:text-ink">← Volver a cupones</a>
+
+  @if (loading()) {
+    <div class="card p-10 text-center text-ink-muted" aria-busy="true">Cargando cupón…</div>
+  } @else if (loadError()) {
+    <app-error-state title="No se ha podido cargar el cupón" [message]="loadError()!" (retry)="retry()" />
+  } @else {
+    <form [formGroup]="form" (ngSubmit)="save()" novalidate class="card mx-auto flex w-full max-w-3xl flex-col gap-6 p-6 sm:p-8">
+      <div class="grid gap-6 sm:grid-cols-2">
+        <div class="flex flex-col gap-2">
+          <label for="code" class="label">Código <span class="text-brand" aria-hidden="true">*</span></label>
+          <input id="code" formControlName="code" class="input font-mono uppercase" maxlength="30" placeholder="VERANO10" [class.input-error]="hasError('code')" />
+          @if (hasError('code')) { <p role="alert" class="field-error">De 3 a 30 caracteres: letras, números, guiones y guiones bajos.</p> }
+        </div>
+        <div class="flex flex-col gap-2">
+          <label for="description" class="label">Descripción interna</label>
+          <input id="description" formControlName="description" class="input" maxlength="200" placeholder="Campaña de verano" />
+        </div>
+      </div>
+
+      <fieldset class="grid gap-6 sm:grid-cols-3">
+        <legend class="label mb-3">Descuento</legend>
+        <div class="flex flex-col gap-2">
+          <label for="type" class="text-sm text-ink-muted">Tipo</label>
+          <select id="type" formControlName="type" class="input">
+            <option value="percent">Porcentaje (%)</option>
+            <option value="fixed">Importe fijo (€)</option>
+          </select>
+        </div>
+        <div class="flex flex-col gap-2">
+          <label for="value" class="text-sm text-ink-muted">{{ isPercent() ? 'Porcentaje' : 'Importe (€)' }} <span class="text-brand" aria-hidden="true">*</span></label>
+          <input id="value" type="number" formControlName="value" class="input" min="0.01" [max]="isPercent() ? 100 : null" step="0.01" [class.input-error]="hasError('value')" />
+        </div>
+        @if (isPercent()) {
+          <div class="flex flex-col gap-2">
+            <label for="maxDiscount" class="text-sm text-ink-muted">Descuento máximo (€)</label>
+            <input id="maxDiscount" type="number" formControlName="maxDiscount" class="input" min="0.01" step="0.01" placeholder="Sin tope" />
+          </div>
+        }
+        <p class="text-xs text-ink-faint sm:col-span-3" aria-live="polite">{{ example() }}</p>
+      </fieldset>
+
+      <fieldset class="grid gap-6 sm:grid-cols-3">
+        <legend class="label mb-3">Condiciones</legend>
+        <div class="flex flex-col gap-2">
+          <label for="minOrderAmount" class="text-sm text-ink-muted">Pedido mínimo (€)</label>
+          <input id="minOrderAmount" type="number" formControlName="minOrderAmount" class="input" min="0" step="0.01" />
+        </div>
+        <div class="flex flex-col gap-2">
+          <label for="maxUses" class="text-sm text-ink-muted">Usos totales</label>
+          <input id="maxUses" type="number" formControlName="maxUses" class="input" min="1" step="1" placeholder="Ilimitados" />
+        </div>
+        <div class="flex flex-col gap-2">
+          <label for="maxUsesPerUser" class="text-sm text-ink-muted">Usos por cliente <span class="text-brand" aria-hidden="true">*</span></label>
+          <input id="maxUsesPerUser" type="number" formControlName="maxUsesPerUser" class="input" min="1" step="1" />
+        </div>
+      </fieldset>
+
+      <fieldset class="grid gap-6 sm:grid-cols-2">
+        <legend class="label mb-3">Vigencia</legend>
+        <div class="flex flex-col gap-2">
+          <label for="startsAt" class="text-sm text-ink-muted">Válido desde</label>
+          <input id="startsAt" type="datetime-local" formControlName="startsAt" class="input" />
+        </div>
+        <div class="flex flex-col gap-2">
+          <label for="expiresAt" class="text-sm text-ink-muted">Caduca</label>
+          <input id="expiresAt" type="datetime-local" formControlName="expiresAt" class="input" [class.input-error]="form.hasError('dateOrder')" />
+        </div>
+        @if (form.hasError('dateOrder')) {
+          <p role="alert" class="field-error sm:col-span-2">La fecha de inicio debe ser anterior a la de caducidad.</p>
+        }
+      </fieldset>
+
+      <label class="flex items-center gap-3 text-sm text-ink">
+        <input type="checkbox" class="checkbox" formControlName="isActive" />
+        Cupón activo
+      </label>
+
+      <div class="flex flex-col-reverse gap-3 border-t border-line pt-6 sm:flex-row sm:justify-end">
+        <a routerLink="/admin/coupons" class="btn btn-secondary">Cancelar</a>
+        <button type="submit" [disabled]="saving()" class="btn btn-primary min-w-40">
+          {{ saving() ? 'Guardando…' : id ? 'Guardar cambios' : 'Crear cupón' }}
+        </button>
+      </div>
+    </form>
+  }
+</section>

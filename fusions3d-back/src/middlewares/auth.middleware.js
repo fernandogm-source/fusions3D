@@ -49,6 +49,11 @@ async function _auth(req, _res, next) {
       return next(AUTHENTICATION_ERROR());
     }
 
+    // Un admin ha cerrado todas las sesiones del usuario después de emitir este token.
+    if (user.sessionsRevokedAt && payload.iat * 1000 <= user.sessionsRevokedAt.getTime()) {
+      return next(AUTHENTICATION_ERROR());
+    }
+
     req.user = {
       id: String(user._id),
       email: user.email,

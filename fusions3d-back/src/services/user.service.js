@@ -5,8 +5,12 @@ const roleRepository = require('../repositories/role.repository');
 const refreshTokenRepository = require('../repositories/refresh-token.repository');
 const { AppError } = require('../utils/app.error');
 const { ADMIN_ROLE_NAME } = require('../utils/role.util');
+const { buildSort, buildViewFilter, toPage, toSkipLimit } = require('../utils/pagination.util');
+const audit = require('./audit.service');
+const { runBulk } = require('./bulk.service');
 
 const DEFAULT_ROLE_NAME = 'USER';
+const ENTITY = 'User';
 
 class UserService {
   async getAll(search) {
@@ -15,6 +19,21 @@ class UserService {
 
   async getSoftDeleted() {
     return repository.findSoftDeleted();
+  }
+
+  /** Listado paginado del panel. La búsqueda cubre email, nombre de usuario y nombre del perfil. */
+  async getPage({ search, view, page, limit, sort, dir, roleId, isActive }) {
+    const filter = buildViewFilter(view);
+    if (roleId) filter.role = roleId;
+    if (isActive !== undefined) filter.isActive = isActive;
+    if (search) filter.$or = await repository.buildSearchConditions(search);
+
+    const [items, total] = await Promise.all([
+      repository.findPage(filter, { ...toSkipLimit(page, limit), sort: buildSort(sort, dir) }),
+      repository.countPage(filter)
+    ]);
+
+    return toPage(items, total, page, limit);
   }
 
   async getById(id) {
@@ -42,7 +61,9 @@ class UserService {
       throw error;
     }
 
-    return this.withoutPassword(user);
+    const created = this.withoutPassword(user);
+    await audit.record({ action: 'create', entity: ENTITY, entityId: user._id, after: created });
+    return created;
   }
 
   async update(id, body, requesterId) {
@@ -71,6 +92,7 @@ class UserService {
 
     cleanData.updatedAt = new Date();
 
+    const previous = await repository.findById(id);
     const user = await repository.updateById(id, cleanData);
 
     if (!user) {
@@ -82,42 +104,118 @@ class UserService {
       await refreshTokenRepository.revokeAllForUser(id);
     }
 
+    const roleChanged = previous && String(previous.role) !== String(user.role);
+    await audit.record({
+      action: roleChanged ? 'role_change' : 'update',
+      entity: ENTITY,
+      entityId: id,
+      // La contraseña nunca se guarda: solo se indica que ha cambiado.
+      before: passwordChanged ? { ...previous, passwordUpdated: false } : previous,
+      after: passwordChanged ? { ...user, passwordUpdated: true } : user
+    });
+
     return user;
   }
 
   async updateRole(id, role, requesterId) {
     await this.ensureRoleChangeAllowed(id, role, requesterId);
 
+    const previous = await repository.findById(id);
     const user = await repository.updateById(id, { role, updatedAt: new Date() });
     if (!user) {
       throw new AppError('Usuario no encontrado', 404, 'USER_NOT_FOUND');
     }
+
+    await audit.record({
+      action: 'role_change',
+      entity: ENTITY,
+      entityId: id,
+      before: { role: previous?.role ?? null },
+      after: { role: user.role },
+      entityLabel: user.email
+    });
     return user;
   }
 
   async setActive(id, requesterId) {
+    const user = await this.findWithDeletedOrFail(id);
+    return this.applyActive(user, !user.isActive, requesterId);
+  }
+
+  /** Activa o desactiva sin alternar: si ya está en ese estado no hace nada (acciones en bloque). */
+  async setActiveTo(id, active, requesterId) {
+    const user = await this.findWithDeletedOrFail(id);
+    if (user.isActive === active) return user;
+    return this.applyActive(user, active, requesterId);
+  }
+
+  async applyActive(user, newActive, requesterId) {
+    const id = user._id;
+
+    if (user.deletedAt) {
+      throw new AppError('No se puede activar un usuario eliminado', 400, 'USER_DELETED');
+    }
+
+    if (!newActive) {
+      this.assertNotSelf(id, requesterId);
+      await this.ensureAnotherActiveAdmin(user);
+    }
+
+    const updated = await repository.setActiveById(id, newActive);
+
+    if (!newActive) {
+      await refreshTokenRepository.revokeAllForUser(id);
+    }
+
+    await audit.record({
+      action: newActive ? 'activate' : 'deactivate',
+      entity: ENTITY,
+      entityId: id,
+      before: { isActive: user.isActive },
+      after: { isActive: newActive },
+      entityLabel: user.email
+    });
+
+    return updated;
+  }
+
+  /**
+   * Cierra todas las sesiones del usuario: revoca sus refresh tokens y marca la fecha para que
+   * `_auth` rechace también los access tokens emitidos antes (efecto inmediato).
+   */
+  async revokeSessions(id) {
+    const user = await repository.findById(id);
+
+    if (!user) {
+      throw new AppError('Usuario no encontrado', 404, 'USER_NOT_FOUND');
+    }
+
+    const revokedAt = new Date();
+    await repository.updateById(id, { sessionsRevokedAt: revokedAt });
+    await refreshTokenRepository.revokeAllForUser(id);
+    await audit.record({
+      action: 'revoke_sessions',
+      entity: ENTITY,
+      entityId: id,
+      after: { sessionsRevokedAt: revokedAt },
+      entityLabel: user.email
+    });
+
+    return { message: 'Se han cerrado todas las sesiones del usuario', revokedAt };
+  }
+
+  async bulk(body, requesterId) {
+    return runBulk(this, body, requesterId);
+  }
+
+  async findWithDeletedOrFail(id) {
     const user = await repository.findByIdWithDeleted(id);
 
     if (!user) {
       throw new AppError('Usuario no encontrado', 404, 'USER_NOT_FOUND');
     }
 
-    if (user.deletedAt) {
-      throw new AppError('No se puede activar un usuario eliminado', 400, 'USER_DELETED');
-    }
-
-    if (user.isActive) {
-      this.assertNotSelf(id, requesterId);
-      await this.ensureAnotherActiveAdmin(user);
-    }
-
-    const updated = await repository.setActiveById(id, !user.isActive);
-
-    if (user.isActive) {
-      await refreshTokenRepository.revokeAllForUser(id);
-    }
-
-    return updated;
+    return user;
   }
 
   async softDelete(id, requesterId) {
@@ -136,6 +234,7 @@ class UserService {
 
     const user = await repository.softDelete(id);
     await refreshTokenRepository.revokeAllForUser(id);
+    await audit.record({ action: 'soft_delete', entity: ENTITY, entityId: id, entityLabel: existing.email });
 
     return { message: 'Usuario eliminado correctamente', data: user };
   }
@@ -160,6 +259,7 @@ class UserService {
     }
 
     const restored = await repository.restoreById(id);
+    await audit.record({ action: 'restore', entity: ENTITY, entityId: id, entityLabel: user.email });
 
     return { message: 'Usuario restaurado correctamente', data: restored };
   }

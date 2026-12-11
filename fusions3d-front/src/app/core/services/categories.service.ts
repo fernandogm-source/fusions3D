@@ -1,6 +1,7 @@
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { Category, CategoryPayload, CategoryUpdatePayload } from '../models/category.model';
+import { AdminPageQuery, BulkAction, BulkResult, Page, toPageParams } from '../models/page.model';
 import { ApiService } from './api.service';
 
 @Injectable({ providedIn: 'root' })
@@ -28,5 +29,12 @@ export class CategoriesService {
   }
   restore(id: string): Observable<Category> {
     return this.api.patch<Category>(`${this.resource}/${id}/restore`, {});
+  }
+
+  getPage(query: AdminPageQuery): Observable<Page<Category>> {
+    return this.api.get<Page<Category>>(`${this.resource}/page`, toPageParams(query), { silent: true });
+  }
+  bulk(ids: string[], action: BulkAction): Observable<BulkResult> {
+    return this.api.patch<BulkResult>(`${this.resource}/bulk`, { ids, action });
   }
 }

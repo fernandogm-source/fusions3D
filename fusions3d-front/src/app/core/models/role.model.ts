@@ -3,6 +3,8 @@ export interface Role {
   name: string;
   isActive: boolean;
   deletedAt: string | null;
+  /** Usuarios no eliminados con este rol (solo en el listado paginado). */
+  usersCount?: number;
 }
 
 export interface RolePayload {

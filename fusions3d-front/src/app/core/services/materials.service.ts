@@ -1,6 +1,7 @@
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { Material, MaterialPayload, MaterialUpdatePayload } from '../models/material.model';
+import { AdminPageQuery, BulkAction, BulkResult, Page, toPageParams } from '../models/page.model';
 import { ApiService } from './api.service';
 
 @Injectable({ providedIn: 'root' })
@@ -25,5 +26,12 @@ export class MaterialsService {
   }
   restore(id: string): Observable<Material> {
     return this.api.patch<Material>(`${this.resource}/${id}/restore`, {});
+  }
+
+  getPage(query: AdminPageQuery): Observable<Page<Material>> {
+    return this.api.get<Page<Material>>(`${this.resource}/page`, toPageParams(query), { silent: true });
+  }
+  bulk(ids: string[], action: BulkAction): Observable<BulkResult> {
+    return this.api.patch<BulkResult>(`${this.resource}/bulk`, { ids, action });
   }
 }

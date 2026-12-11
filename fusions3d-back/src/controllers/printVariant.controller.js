@@ -117,6 +117,15 @@ class PrintVariantController {
       next(error);
     }
   }
+
+  async bulk(req, res, next) {
+    try {
+      const data = await service.bulk(req.body, req.user.id);
+      res.status(200).json({ success: true, data });
+    } catch (error) {
+      next(error);
+    }
+  }
 }
 
 module.exports = new PrintVariantController();

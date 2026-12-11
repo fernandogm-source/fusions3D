@@ -1,4 +1,4 @@
-<section class="page-enter flex flex-col gap-8">
+<section class="page-enter flex flex-col gap-8 pb-20">
   <app-page-header
     [eyebrow]="trashView() ? 'Papelera' : 'Catálogo'"
     [title]="trashView() ? 'Impresiones eliminadas' : 'Impresiones 3D'"
@@ -16,23 +16,49 @@
     }
   </app-page-header>
 
-  <div class="flex max-w-md items-center gap-3">
-    <label for="impresiones-search" class="sr-only">Buscar impresión por nombre</label>
-    <input
-      id="impresiones-search"
-      type="search"
-      class="input"
-      placeholder="Buscar impresión por nombre…"
-      [value]="search()"
-      (input)="onSearch($any($event.target).value)"
-    />
+  <div class="flex flex-wrap items-end gap-3">
+    <div class="w-full max-w-sm">
+      <app-search-input [value]="search()" placeholder="Buscar impresión por nombre…" (valueChange)="onSearch($event)" />
+    </div>
+    <label class="flex flex-col gap-1.5 text-sm text-ink-muted">
+      Categoría
+      <select class="input !w-44" [value]="filters()['categoryId'] || ''" (change)="setFilter('categoryId', $any($event.target).value)">
+        <option value="">Todas</option>
+        @for (category of categories(); track category._id) {
+          <option [value]="category._id">{{ category.name }}</option>
+        }
+      </select>
+    </label>
+    <label class="flex flex-col gap-1.5 text-sm text-ink-muted">
+      Estado
+      <select class="input !w-40" [value]="filters()['status'] || ''" (change)="setFilter('status', $any($event.target).value)">
+        <option value="">Todos</option>
+        <option value="published">Publicado</option>
+        <option value="draft">Borrador</option>
+        <option value="archived">Archivado</option>
+        <option value="suspended">Suspendido</option>
+      </select>
+    </label>
+    @if (!trashView()) {
+      <label class="flex flex-col gap-1.5 text-sm text-ink-muted">
+        Activa
+        <select class="input !w-32" [value]="filters()['isActive'] || ''" (change)="setFilter('isActive', $any($event.target).value)">
+          <option value="">Todas</option>
+          <option value="true">Sí</option>
+          <option value="false">No</option>
+        </select>
+      </label>
+    }
+    @if (hasFilters()) {
+      <button type="button" class="btn btn-ghost" (click)="clearFilters()">Limpiar filtros</button>
+    }
   </div>
 
   @if (!loaded() && !error()) {
     <app-table-skeleton [rows]="6" />
   }
 
-  @if (error() && !impresions().length) {
+  @if (error() && !items().length) {
     <app-error-state
       title="No se ha podido cargar el catálogo"
       [message]="error() ?? 'Error desconocido'"
@@ -40,27 +66,35 @@
     />
   }
 
-  @if (loaded() && !impresions().length && !error()) {
+  @if (loaded() && !items().length && !error()) {
     <app-empty-state
-      [title]="search() ? 'Sin resultados' : trashView() ? 'La papelera está vacía' : 'Todavía no hay impresiones'"
-      [message]="search()
-        ? 'Ninguna impresión coincide con la búsqueda.'
+      [title]="hasFilters() ? 'Sin resultados' : trashView() ? 'La papelera está vacía' : 'Todavía no hay impresiones'"
+      [message]="hasFilters()
+        ? 'Ninguna impresión coincide con los filtros.'
         : trashView() ? 'Las impresiones eliminadas aparecerán aquí.' : 'Crea tu primera impresión 3D para empezar a vender.'"
     >
-      @if (!trashView() && !search()) {
+      @if (!trashView() && !hasFilters()) {
         <a routerLink="/impresiones/nueva" class="btn btn-primary mt-2">Crear impresión</a>
       }
     </app-empty-state>
   }
 
-  @if (impresions().length) {
+  @if (items().length) {
     <app-impresion-table
-      [impresions]="impresions()"
+      [impresions]="items()"
       [deletedMode]="trashView()"
+      [selectedIds]="selected()"
+      [sort]="sort()"
+      [dir]="dir()"
+      (toggleSelect)="toggleSelect($event)"
+      (toggleAll)="toggleAll()"
+      (sortChange)="onSort($event)"
       (delete)="delete($event)"
       (toggleActive)="toggleActive($event)"
       (restore)="restore($event)"
     />
     <app-pagination [page]="page()" [totalPages]="totalPages()" (pageChange)="onPage($event)" />
   }
+
+  <app-bulk-action-bar [count]="selectedCount()" [trashView]="trashView()" [busy]="bulkBusy()" (action)="runBulk($event)" (clear)="clearSelection()" />
 </section>

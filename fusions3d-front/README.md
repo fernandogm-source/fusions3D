@@ -4,10 +4,12 @@ Aplicación SPA de la tienda pública y del panel de administración de Fusions3
 
 El diseño usa un tema oscuro con acento naranja, Tailwind CSS 4, Inter y Space Grotesk. La tienda usa una cabecera compartida; el panel usa una sidebar en escritorio.
 
+Dependencias destacadas: `@stripe/stripe-js` (pago con tarjeta), `ng-apexcharts` + `apexcharts` (gráficas del inicio del panel, cargadas solo en esa página), `@angular/cdk` (arrastrar y soltar imágenes) y SweetAlert2 (avisos y confirmaciones).
+
 ## Requisitos e instalación
 
 - Node.js >= 20
-- La API y MongoDB en ejecución. Para desarrollo, la API debe estar disponible en `http://localhost:3000`.
+- La API, el gateway y MongoDB en ejecución. En desarrollo el frontend llama al gateway (`http://localhost:4000/api`), que reenvía al backend (`http://localhost:3000`).
 
 ```bash
 cd fusions3d-front
@@ -58,11 +60,14 @@ El carrito y el checkout (`features/cart/`) necesitan sesión:
 - `CartStore` (`core/store/cart.store.ts`) guarda la última respuesta del backend; no calcula precios ni totales. Cada acción genera una `Idempotency-Key` que se reutiliza en sus reintentos, envía el `version` conocido como `If-Match` y se ejecuta en serie para que las respuestas lleguen en orden. Ante fallos de red, timeout o 5xx reintenta hasta 3 veces; ante un 4xx no reintenta. Tras un fallo vuelve a pedir el carrito real.
 - Si el visitante intenta añadir algo sin sesión, se le ofrece iniciarla y se le devuelve a la página de origen.
 - `CartService` encapsula las llamadas a `/cart`.
-- En `/carrito`, "Finalizar compra" llama a `CheckoutService.checkout()` con una `Idempotency-Key` que se genera en el primer intento y se reutiliza en los reintentos hasta que el checkout termina con éxito. Así, un reintento tras un fallo de red no puede crear un segundo pedido. El backend crea el pedido pendiente y vacía el carrito. Al terminar, recarga el carrito y navega a `/perfil/facturas/:id?pagar=1`. Mientras la petición está en curso, el botón se deshabilita. Si falla (por ejemplo, con un pedido pendiente ya existente), muestra el error debajo del botón.
-- `CheckoutService` (`core/services/checkout.service.ts`) llama a `/checkout`, `/checkout/orders`, `/checkout/orders/:id` y `/checkout/orders/:id/cancel` (botón "Cancelar pedido" en el detalle de una factura pendiente).
+- **Dirección de envío obligatoria**: el resumen del carrito lista las direcciones del perfil (marcada la predeterminada) para elegir una. Sin direcciones, "Finalizar compra" queda deshabilitado y se enlaza al perfil para añadirla.
+- **Cupón de descuento (uno por pedido)**: el campo "Código de descuento" pide una vista previa (`/checkout/coupon/preview`) y muestra subtotal, descuento y total. Si el cupón no vale, el motivo aparece junto al campo (sin aviso emergente). Si el carrito cambia, el descuento se recalcula o se quita con un aviso si deja de valer.
+- En `/carrito`, "Finalizar compra" llama a `CheckoutService.checkout()` con la dirección elegida y el cupón aplicado, y con una `Idempotency-Key` que se genera en el primer intento y se reutiliza en los reintentos hasta que el checkout termina con éxito. Así, un reintento tras un fallo de red no puede crear un segundo pedido. Si cambian el cupón o la dirección, la petición es otra y se usa una clave nueva. El backend crea el pedido pendiente y vacía el carrito. Al terminar, recarga el carrito y navega a `/perfil/facturas/:id?pagar=1`. Mientras la petición está en curso, el botón se deshabilita. Si falla (por ejemplo, con un pedido pendiente ya existente), muestra el error debajo del botón.
+- `CheckoutService` (`core/services/checkout.service.ts`) llama a `/checkout`, `/checkout/coupon/preview`, `/checkout/orders`, `/checkout/orders/:id`, `/checkout/orders/:id/cancel` (botón "Cancelar pedido" en el detalle de una factura pendiente) y `/checkout/orders/:id/invoice.pdf`.
 - El ADMIN no tiene carrito ni facturas propias: no ve el icono del carrito ni el botón "Añadir al carrito", la ruta `/carrito` no existe para él (`nonAdminMatch`) y su perfil usa `ADMIN_PROFILE_ROUTES` (sin `facturas`).
-- Las facturas las muestran `features/profile/pages/profile-invoices/` (listado paginado con `?page=`) y `features/profile/pages/profile-invoice-detail/` (detalle del pedido). Las imágenes de las líneas usan la portada de la impresión y, si no tiene, un placeholder.
-- Pago de pedidos pendientes: solo las cuentas con rol `USER` pueden ver el botón "Pagar" y abrir el `<dialog>` con los campos de tarjeta de Stripe Elements (número, caducidad y CVC, sin código postal). Los pedidos abiertos por ADMIN se muestran en modo solo lectura y no ofrecen pago. Con `?pagar=1`, el modal se abre automáticamente al cargar solo si la cuenta puede pagar. El flujo es `PaymentService.createIntent()` → `stripe.confirmCardPayment(clientSecret)` → `PaymentService.confirm()`. El estado lo decide el backend y el webhook firmado `payment_intent.succeeded` puede completar el pedido aunque el navegador se cierre después de cobrar. Al confirmarse, el carrito se refresca (`CartStore.load()`), el modal se cierra y aparece el aviso `showSuccessDialog()`. Una única instancia de Stripe (`loadStripe`) se comparte entre los campos y la confirmación.
+- Las facturas las muestran `features/profile/pages/profile-invoices/` (listado paginado con `?page=`) y `features/profile/pages/profile-invoice-detail/` (detalle del pedido). El detalle incluye la dirección de envío, el estado del envío con su número de seguimiento, el historial del pedido, el descuento del cupón y, si está pagado, el número de factura y el botón **"Descargar factura (PDF)"**. Las imágenes de las líneas usan la portada de la impresión y, si no tiene, un placeholder.
+- Las descargas de PDF se piden con `HttpClient` y `responseType: 'blob'` (así el interceptor añade la sesión) y se guardan con `shared/utils/download.util.ts`. Si la API responde con error, el Blob se convierte al JSON de la API para mostrar su mensaje.
+- Pago de pedidos pendientes: solo las cuentas con rol `USER` pueden ver el botón "Pagar" y abrir el `<dialog>` con los campos de tarjeta de Stripe Elements (número, caducidad y CVC, sin código postal). El ADMIN no usa esta pantalla: gestiona los pedidos desde su propio detalle del panel (`/admin/orders/:id`). Con `?pagar=1`, el modal se abre automáticamente al cargar solo si la cuenta puede pagar. El flujo es `PaymentService.createIntent()` → `stripe.confirmCardPayment(clientSecret)` → `PaymentService.confirm()`. El estado lo decide el backend y el webhook firmado `payment_intent.succeeded` puede completar el pedido aunque el navegador se cierre después de cobrar. Al confirmarse, el carrito se refresca (`CartStore.load()`), el modal se cierra y aparece el aviso `showSuccessDialog()`. Una única instancia de Stripe (`loadStripe`) se comparte entre los campos y la confirmación.
 - `PaymentService` (`core/services/payment.service.ts`) llama a `/payments/:id/intent` y `/payments/:id/confirm`.
 
 Las valoraciones de la tienda se muestran en el detalle de impresión (`/shop/:slug`):
@@ -94,18 +99,21 @@ src/app/
 │   ├── shop/          # Tienda pública: inicio, catálogo, detalle y valoraciones
 │   ├── cart/          # Carrito y finalización de la compra (checkout)
 │   ├── profile/       # Perfil, Mis likes y Mis facturas
-│   ├── dashboard/     # Inicio del panel (/inicio)
+│   ├── dashboard/     # Inicio del panel (/inicio): métricas y gráficas
 │   ├── impresions/    # Impresiones (nombre histórico de la carpeta)
 │   ├── categories/
 │   ├── materials/
 │   ├── print-variants/
+│   ├── orders/        # Pedidos del panel: listado global y detalle con gestión del envío
+│   ├── coupons/       # Cupones de descuento
+│   ├── audit/         # Registro de auditoría
 │   ├── reviews/       # Comentarios del panel (moderación y sentimiento)
 │   ├── roles/
-│   └── users/
+│   └── users/         # Usuarios y ficha de usuario
 ├── layouts/
 │   ├── shop-layout/   # Layout público: cabecera compartida, outlet y pie
 │   └── main-layout/   # Layout del panel: sidebar, cabecera compartida, outlet y loader
-└── shared/            # Componentes (incl. store-header), validadores y utilidades comunes
+└── shared/            # Componentes (store-header, admin-list, sort-header, bulk-action-bar…), validadores y utilidades
 ```
 
 Cada feature de negocio tiene sus propias rutas, páginas y componentes específicos:
@@ -153,8 +161,8 @@ En el panel, la cabecera sustituye a la antigua topbar. En móvil no hay botón 
 | Perfil | `/perfil` | Dentro del layout de tienda, con la cabecera compartida |
 | Mis likes | `/perfil/likes` | Variantes marcadas con me gusta, paginadas |
 | Mis facturas | `/perfil/facturas` | Pedidos del usuario con su código y total, paginados |
-| Detalle de factura | `/perfil/facturas/:id` | Líneas con portada, nombre y color, total, pago y ticket. Los pedidos pendientes creados por una cuenta `USER` se pagan desde aquí (`?pagar=1` abre el modal al cargar); ADMIN queda en modo solo lectura |
-| Carrito | `/carrito` | Líneas con portada, cantidades y total, con el botón "Finalizar compra" que crea el pedido y abre su pago. Requiere sesión |
+| Detalle de factura | `/perfil/facturas/:id` | Líneas, descuento, total, pago, envío con seguimiento e historial. Los pedidos pendientes se pagan desde aquí (`?pagar=1` abre el modal al cargar); los pagados permiten descargar la factura en PDF |
+| Carrito | `/carrito` | Líneas con portada y cantidades, dirección de envío, cupón de descuento y total, con el botón "Finalizar compra" que crea el pedido y abre su pago. Requiere sesión |
 
 ### Panel de administración (solo ADMIN)
 
@@ -167,21 +175,57 @@ En el panel, la cabecera sustituye a la antigua topbar. En móvil no hay botón 
 | Materiales | `/admin/materials` | `/admin/materials/nuevo` | — | `/admin/materials/:id/editar` |
 | Variantes | `/admin/print-variants` | `/admin/print-variants/nueva` | — | `/admin/print-variants/:id/editar` |
 | Roles | `/admin/roles` | `/admin/roles/nuevo` | — | `/admin/roles/:id/editar` |
-| Usuarios | `/admin/users` | `/admin/users/nuevo` | — | `/admin/users/:id/editar` |
+| Usuarios | `/admin/users` | `/admin/users/nuevo` | `/admin/users/:id` (ficha) | `/admin/users/:id/editar` |
 | Comentarios | `/admin/reviews` (impresiones con comentarios) | — | `/admin/reviews/:printId` (comentarios y sentimiento) | — |
-| Pedidos | `/admin/orders` (buscador de usuarios) | — | `/admin/orders/users/:userId` (pedidos del usuario, filtros por fecha y código) y `/admin/orders/users/:userId/orders/:id` (detalle) | — |
+| Pedidos | `/admin/orders` (todos los clientes; `?userId=` filtra por uno) | — | `/admin/orders/:id` (gestión del pedido) | — |
+| Cupones | `/admin/coupons` | `/admin/coupons/nuevo` | — | `/admin/coupons/:id/editar` |
+| Auditoría | `/admin/audit` | — | Diálogo con los cambios de cada registro | — |
+
+Las rutas antiguas `/admin/orders/users/:userId` y `/admin/orders/users/:userId/orders/:id` redirigen al listado filtrado por usuario y al detalle nuevo.
+
+La sidebar agrupa el panel en **General** (Inicio), **Catálogo** (Impresiones), **Ventas** (Pedidos, Cupones y Comentarios) y **Administración** (Categorías, Materiales, Variantes, Roles, Usuarios y Auditoría).
+
+#### Inicio (`/inicio`)
+
+Usa una sola petición, `GET /admin/stats?range=`, con selector de periodo (7 días, 30 días, 90 días o 12 meses; se recuerda en `localStorage`):
+
+- Tarjetas de ingresos, pedidos pagados, ticket medio, clientes nuevos, margen estimado, descuentos y pedidos creados, con la variación frente al periodo anterior (`app-kpi-card`).
+- Acceso directo a los pedidos **pendientes de preparar o enviar**.
+- Gráfica de ventas por día o por mes (ingresos y pedidos pagados) y donut del estado de los pedidos, con `ng-apexcharts`.
+- Más vendidos, ventas por categoría, pedidos más antiguos por preparar, últimas valoraciones, cupones más usados y totales del catálogo.
+
+#### Pedidos
+
+- **Listado global** (`features/orders/pages/orders-list/`): todos los pedidos con su cliente, estado de pago y de envío. Filtros por búsqueda (código, email o usuario), pago, envío, fechas e importe; orden por fecha, código o importe; botón "Pendientes de preparar". Todo se guarda en la URL.
+- **Detalle** (`features/orders/pages/order-detail/`): líneas, cliente y dirección, progreso del envío, historial, totales con descuento y número de factura. Desde aquí se avanza el envío paso a paso (imprimiendo → enviado con número de seguimiento y transportista → entregado), se cancela un pedido pendiente de pago, se guardan notas internas y se descarga la factura en PDF.
+
+#### Cupones
+
+Listado con estado (vigente, programado, caducado, agotado, desactivado), usos, descuento concedido y acciones en bloque. El formulario (`coupon-edit`, el mismo para crear y editar) recoge tipo y valor, tope, pedido mínimo, usos totales y por cliente, vigencia y estado, y muestra un ejemplo del descuento sobre un carrito de 50 €.
+
+#### Ficha de usuario (`/admin/users/:id`)
+
+Pestañas **Resumen** (contacto, direcciones, compras y cupones usados), **Pedidos** (últimos pedidos y enlace a todos), **Comentarios**, **Sesiones** (sesiones abiertas y botón "Cerrar todas las sesiones", con efecto inmediato) y **Actividad** (cambios de la auditoría sobre esa cuenta).
+
+#### Auditoría (`/admin/audit`)
+
+Tabla de cambios hechos desde el panel (fecha, admin, acción, elemento con enlace), con filtros por texto, tipo de elemento, acción y fechas guardados en la URL. "Ver cambios" abre un diálogo con IP, navegador y la tabla campo · antes → después (`audit-changes`).
 
 El perfil de un admin se muestra dentro del panel (con sidebar). El de un cliente se muestra dentro del layout de tienda.
 
 #### Listados del panel
 
-Impresiones, variantes, comentarios (impresiones con comentarios) y los pedidos de un usuario comparten el mismo comportamiento:
+Impresiones, variantes, categorías, materiales, roles, usuarios y cupones extienden la clase base `AdminPagedList<T>` (`shared/components/admin-list/admin-paged-list.ts`). Cada listado solo indica cómo pedir una página, cómo ejecutar una acción en bloque, el orden por defecto y sus filtros; la base se encarga de lo demás:
 
-- **Estado en la URL**: la búsqueda (`search`), la página (`page`), la papelera (`trash`, en impresiones y variantes) y el orden (`sort`, en comentarios) están en los query params. Recargar o volver atrás conserva el estado.
-- **Búsqueda sin parpadeos**: la búsqueda espera 300 ms tras la última tecla. Cada cambio cancela o descarta la petición anterior, y los resultados previos se mantienen hasta que llegan los nuevos.
+- **Estado en la URL**: búsqueda (`search`), página (`page`), papelera (`trash`), orden (`sort` y `dir`) y filtros propios (`categoryId`, `status`, `isActive`, `roleId`, `materialId`, `minPrice`, `maxPrice`…) están en los query params. Recargar o volver atrás conserva el estado. Los valores por defecto no se escriben en la URL.
+- **Paginación en el servidor** con `GET /<recurso>/page`. Todos los listados usan `app-pagination` de 10 en 10. Si una página queda vacía tras borrar, la URL pasa a la última página disponible.
+- **Orden por columnas**: `th[appSortHeader]` (`shared/components/sort-header/`) muestra la flecha de la columna activa y alterna ascendente/descendente; el estado se anuncia con `aria-sort`.
+- **Búsqueda sin parpadeos**: `app-search-input` espera tras la última tecla. Cada cambio cancela la petición anterior (`switchMap`) y los resultados previos se mantienen hasta que llegan los nuevos.
+- **Selección y acciones en bloque**: las tablas extienden `AdminTableBase<T>` (casilla por fila y casilla de "todas" de la página, con estado indeterminado). Al seleccionar aparece `app-bulk-action-bar` (Activar, Desactivar, Eliminar o, en la papelera, Restaurar). Desactivar y eliminar piden confirmación. El resultado se muestra con `showBulkResult()`: un aviso si todo ha ido bien o un diálogo con cada elemento que no se ha podido cambiar y su motivo. La selección se vacía al cambiar de página o de filtros. En usuarios no se puede seleccionar la cuenta propia.
 - **Peticiones silenciosas**: las búsquedas, paginaciones y filtros se piden con `ApiService.get(..., { silent: true })`, que no activa el loader global (`SKIP_GLOBAL_LOADER`). El loader solo aparece en las acciones que lo necesitan (cargar un detalle, guardar, borrar).
-- **Paginación de 10 en 10** con `app-pagination`. Si una página queda vacía tras borrar, la URL pasa a la última página disponible.
-- Helpers compartidos: `shared/utils/admin-list-query.util.ts` (leer y escribir el estado de la URL) y `core/models/page.model.ts` (`Page<T>`, `CatalogPageQuery` y `ADMIN_PAGE_LIMIT`).
+- Helpers compartidos: `shared/utils/admin-list-query.util.ts` (leer y escribir el estado de la URL) y `core/models/page.model.ts` (`Page<T>`, `AdminPageQuery`, `toPageParams()`, `BulkAction`, `BulkResult` y `ADMIN_PAGE_LIMIT`).
+
+Pedidos, auditoría y comentarios tienen listados propios con el mismo comportamiento de URL, búsqueda y paginación, sin acciones en bloque.
 
 La papelera se abre desde el listado de cada feature y no tiene una ruta independiente. Las features se cargan bajo demanda con `loadChildren`.
 
@@ -210,23 +254,26 @@ Base URL: `${environment.apiUrl}`. Recursos:
 | Pagos de pedidos (solo USER) | `/payments/:id/intent`, `/payments/:id/confirm` (`PaymentService`) |
 | Valoraciones de la tienda | `/shop/prints/:slug/reviews`, `/reviews/summary`, `/reviews/ai-summary`, `/reviews/me` (`PrintReviewsService`) |
 | Comentarios (panel) | `/reviews`, `/reviews/prints`, `/reviews/prints/:printId/sentiment` (`AdminReviewsService`) |
-| Pedidos (panel) | `/orders?userId=`, `/orders/:id` (`AdminOrdersService`); búsqueda de usuarios con `/users?search=` (`UsersService`) |
-| Impresiones | `/prints` |
-| Categorías | `/categories` |
-| Materiales | `/materials` |
-| Variantes | `/print-variants` |
-| Roles | `/roles` |
-| Usuarios | `/users` |
+| Inicio del panel | `/admin/stats` (`AdminStatsService`) |
+| Pedidos (panel) | `/orders`, `/orders/:id`, `/orders/:id/fulfillment`, `/orders/:id/cancel`, `/orders/:id/notes`, `/orders/:id/invoice.pdf` (`AdminOrdersService`) |
+| Cupones | `/coupons` (`CouponsService`) |
+| Auditoría | `/audit-logs` (`AuditLogsService`) |
+| Impresiones | `/prints` (`/page`, `/bulk`) |
+| Categorías | `/categories` (`/page`, `/bulk`) |
+| Materiales | `/materials` (`/page`, `/bulk`) |
+| Variantes | `/print-variants` (`/page`, `/bulk`) |
+| Roles | `/roles` (`/page`, `/bulk`) |
+| Usuarios | `/users` (`/page`, `/bulk`, `/:id/overview`, `/:id/revoke-sessions`) |
 
-Los recursos usan la envolvente `{ success, data }`; `ApiService` desenvuelve `data` y aplica timeout. Los errores se traducen en `error-message.util.ts` y se notifican mediante el interceptor/SweetAlert2.
+Los recursos usan la envolvente `{ success, data }`; `ApiService` desenvuelve `data` y aplica timeout. Los errores se traducen en `error-message.util.ts` y se notifican mediante el interceptor/SweetAlert2. El interceptor no muestra el aviso en las descargas de PDF ni en la vista previa de cupones, porque esas pantallas muestran el error en su sitio.
 
-Las impresiones y categorías pueden incluir imágenes pobladas; las variantes no tienen imágenes. Las impresiones aceptan una lista de URLs HTTP/HTTPS al crearse o actualizarse; al actualizar, la lista reemplaza las imágenes asociadas (una lista vacía las elimina). No hay subida de archivos ni endpoints independientes para imágenes. Las imágenes se conservan y se muestran aunque la impresión o categoría esté inactiva o en la papelera; se usa un placeholder cuando no hay ninguna imagen asociada.
+Las impresiones y categorías pueden incluir imágenes pobladas; las variantes no tienen imágenes. En el formulario de impresión cada imagen tiene URL, **texto alternativo** y **portada** (solo una), con vista previa. El orden se cambia **arrastrando** (Angular CDK `cdkDropList`) o con los botones ↑/↓, accesibles con teclado; si se quita la portada, pasa a serlo la primera. Se envían como `{ imageUrl, altText, isCover }` en orden; al actualizar, la lista reemplaza las imágenes asociadas (una lista vacía las elimina). No hay subida de archivos ni endpoints independientes para imágenes. Las imágenes se conservan y se muestran aunque la impresión o categoría esté inactiva o en la papelera; se usa un placeholder cuando no hay ninguna imagen asociada.
 
 ## Estado y formularios
 
 - Los stores usan Signals para lista, selección, caché, carga, error y operaciones CRUD. `DependencyRefreshStore` notifica cambios en categorías, impresiones, materiales y roles; el store de variantes actualiza sus listados relacionados sin recargar la página.
 - Los formularios son componentes propios de cada feature y reciben el registro inicial en modo edición. Las variantes no tienen nombre personalizado: se identifican por SKU y muestran impresión, material y color.
-- La lista y la papelera se mantienen como vistas separadas, sin filtros de estado.
+- La lista y la papelera se mantienen como vistas separadas. Los listados del panel ya no cargan todo en los stores: piden cada página al servidor. Los stores siguen sirviendo a los formularios, a los selectores y a la edición.
 - `ApiService` centraliza las peticiones y la envoltura de respuesta; los interceptores gestionan sesión, carga y errores.
 - Los listados de impresiones y variantes muestran avisos `dependencyIssues` cuando una referencia está ausente, eliminada o inactiva. La API devuelve `409 DEPENDENCY_UNAVAILABLE` si una operación requiere una dependencia que no está disponible y `409 DEPENDENTS_EXIST` si se intenta desactivar o borrar lógicamente un recurso con dependientes. Los errores de acciones se notifican mediante el interceptor sin sustituir la vista ya cargada; los fallos al cargar muestran el estado de error. En ciertos conflictos de dependencias durante la edición, la interfaz vuelve al listado.
 

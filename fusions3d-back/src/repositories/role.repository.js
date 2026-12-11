@@ -9,6 +9,14 @@ class RoleRepository {
     return Role.find({ deletedAt: { $ne: null } }).sort({ name: 1 }).lean();
   }
 
+  async countPage(filter) {
+    return Role.countDocuments(filter);
+  }
+
+  async findPage(filter, { skip, limit, sort }) {
+    return Role.find(filter).sort(sort).skip(skip).limit(limit).lean();
+  }
+
   async findById(id) {
     return Role.findOne({ _id: id, deletedAt: null }).lean();
   }

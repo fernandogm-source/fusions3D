@@ -17,6 +17,22 @@ const ticketSchema = new mongoose.Schema(
       type: String,
       enum: ['pending', 'issued', 'cancelled'],
       default: 'pending'
+    },
+    // Número de factura correlativo por año (F2026-000001). Solo existe cuando se emite.
+    number: {
+      type: String,
+      trim: true,
+      default: undefined
+    },
+    issuedAt: {
+      type: Date,
+      default: null
+    },
+    // Datos del cliente al comprar, para que la factura no cambie si edita su perfil.
+    billing: {
+      name: { type: String, default: null },
+      email: { type: String, default: null },
+      address: { type: String, default: null }
     }
   },
   {
@@ -25,5 +41,7 @@ const ticketSchema = new mongoose.Schema(
     timestamps: true
   }
 );
+
+ticketSchema.index({ number: 1 }, { unique: true, sparse: true });
 
 module.exports = mongoose.model('Ticket', ticketSchema);

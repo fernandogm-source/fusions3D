@@ -85,6 +85,16 @@ export const routes: Routes = [
         loadChildren: () => import('./features/orders/orders.routes').then((m) => m.ORDERS_ROUTES),
       },
       {
+        path: 'admin/coupons',
+        canActivate: [adminGuard],
+        loadChildren: () => import('./features/coupons/coupons.routes').then((m) => m.COUPONS_ROUTES),
+      },
+      {
+        path: 'admin/audit',
+        canActivate: [adminGuard],
+        loadChildren: () => import('./features/audit/audit.routes').then((m) => m.AUDIT_ROUTES),
+      },
+      {
         path: 'admin/reviews',
         canActivate: [adminGuard],
         loadChildren: () => import('./features/reviews/reviews.routes').then((m) => m.REVIEWS_ROUTES),

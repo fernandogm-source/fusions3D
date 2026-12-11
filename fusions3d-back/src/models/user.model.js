@@ -34,6 +34,11 @@ const userSchema = new mongoose.Schema(
     deletedAt: {
       type: Date,
       default: null
+    },
+    // Los access tokens emitidos antes de esta fecha dejan de ser válidos ("cerrar todas las sesiones").
+    sessionsRevokedAt: {
+      type: Date,
+      default: null
     }
   },
   {

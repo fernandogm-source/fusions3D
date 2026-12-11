@@ -1,12 +1,13 @@
-import { Routes } from '@angular/router';
+import { inject } from '@angular/core';
+import { Router, Routes } from '@angular/router';
 
 export const ORDERS_ROUTES: Routes = [
-  { path: '', loadComponent: () => import('./pages/orders-users/orders-users').then((m) => m.OrdersUsersPage), title: 'Pedidos | Fusions3D' },
-  { path: 'users/:userId', loadComponent: () => import('./pages/orders-user/orders-user').then((m) => m.OrdersUserPage), title: 'Pedidos del usuario | Fusions3D' },
+  { path: '', loadComponent: () => import('./pages/orders-list/orders-list').then((m) => m.OrdersListPage), title: 'Pedidos | Fusions3D' },
+  { path: ':id', loadComponent: () => import('./pages/order-detail/order-detail').then((m) => m.OrderDetailPage), title: 'Pedido | Fusions3D' },
+  // Rutas antiguas (pedidos por usuario): ahora son un filtro del listado global.
   {
-    path: 'users/:userId/orders/:id',
-    loadComponent: () => import('../profile/pages/profile-invoice-detail/profile-invoice-detail').then((m) => m.ProfileInvoiceDetailPage),
-    data: { admin: true },
-    title: 'Pedido | Fusions3D',
+    path: 'users/:userId',
+    redirectTo: ({ params }) => inject(Router).createUrlTree(['/admin/orders'], { queryParams: { userId: params['userId'] } }),
   },
+  { path: 'users/:userId/orders/:id', redirectTo: '/admin/orders/:id' },
 ];

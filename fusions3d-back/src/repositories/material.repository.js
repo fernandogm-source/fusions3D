@@ -9,6 +9,14 @@ class MaterialRepository {
     return Material.find({ deletedAt: { $ne: null } }).sort({ name: 1 }).lean();
   }
 
+  async countPage(filter) {
+    return Material.countDocuments(filter);
+  }
+
+  async findPage(filter, { skip, limit, sort }) {
+    return Material.find(filter).sort(sort).skip(skip).limit(limit).lean();
+  }
+
   async findById(id) {
     return Material.findOne({ _id: id, deletedAt: null }).lean();
   }

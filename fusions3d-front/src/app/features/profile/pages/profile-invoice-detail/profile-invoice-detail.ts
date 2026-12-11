@@ -11,17 +11,24 @@ import {
 } from '@stripe/stripe-js';
 import { environment } from '../../../../../environments/environment';
 import { CheckoutOrderDetail, CheckoutOrderItem } from '../../../../core/models/checkout.model';
-import { AdminOrdersService } from '../../../../core/services/admin-orders.service';
 import { CheckoutService } from '../../../../core/services/checkout.service';
 import { PaymentService } from '../../../../core/services/payment.service';
 import { AuthStore } from '../../../../core/store/auth.store';
 import { CartStore } from '../../../../core/store/cart.store';
 import { ErrorState } from '../../../../shared/components/error-state/error-state';
 import { PageHeader } from '../../../../shared/components/page-header/page-header';
-import { confirmAction, showSuccess, showSuccessDialog } from '../../../../shared/utils/alert.util';
+import { confirmAction, showError, showSuccess, showSuccessDialog } from '../../../../shared/utils/alert.util';
+import { readBlobError, saveBlob } from '../../../../shared/utils/download.util';
 import { getErrorMessage } from '../../../../shared/utils/error-message.util';
 import { formatPrecio } from '../../../../shared/utils/format.util';
-import { orderStatusBadge, orderStatusLabel, ticketStatusLabel } from '../../../../shared/utils/order-status.util';
+import {
+  fulfillmentBadge,
+  fulfillmentLabel,
+  historyLabel,
+  orderStatusBadge,
+  orderStatusLabel,
+  ticketStatusLabel,
+} from '../../../../shared/utils/order-status.util';
 import { placeholderImage } from '../../../../shared/utils/placeholder-image.util';
 
 const STRIPE_FIELD_STYLE = {
@@ -35,10 +42,10 @@ const STRIPE_FIELD_STYLE = {
 };
 
 /**
- * Resumen de un pedido de "Mis facturas". Solo accesible para el dueño del pedido.
- * En el panel (`data.admin`) muestra el mismo resumen para cualquier pedido, volviendo a los pedidos del usuario.
+ * Resumen de un pedido de "Mis facturas". Solo accesible para el dueño del pedido
+ * (el panel tiene su propio detalle en /admin/orders/:id).
  * Un pedido pendiente se paga desde un modal: el backend crea/reutiliza el PaymentIntent y confirma el pago.
- * Con `?pagar=1` (desde el carrito) el modal se abre al cargar.
+ * Con `?pagar=1` (desde el carrito) el modal se abre al cargar. Un pedido pagado permite descargar la factura en PDF.
  */
 @Component({
   selector: 'app-profile-invoice-detail',
@@ -48,7 +55,6 @@ const STRIPE_FIELD_STYLE = {
 export class ProfileInvoiceDetailPage {
   private readonly route = inject(ActivatedRoute);
   private readonly service = inject(CheckoutService);
-  private readonly adminService = inject(AdminOrdersService);
   private readonly paymentService = inject(PaymentService);
   private readonly auth = inject(AuthStore);
   private readonly cartStore = inject(CartStore);
@@ -64,14 +70,9 @@ export class ProfileInvoiceDetailPage {
   private stripePromise: Promise<Stripe> | null = null;
   private autoOpenPayment = this.route.snapshot.queryParamMap.get('pagar') === '1';
 
-  protected readonly admin = this.route.snapshot.data['admin'] === true;
-
-  /** Solo puede pagar un cliente con rol USER: el panel y los ADMIN son de solo lectura. */
-  protected readonly canPay = computed(() => !this.admin && !this.auth.isAdmin());
-  protected readonly backLink = this.admin
-    ? ['/admin/orders/users', this.route.snapshot.paramMap.get('userId') ?? '']
-    : '/perfil/facturas';
-  protected readonly backLabel = this.admin ? '← Volver a los pedidos del usuario' : '← Volver a mis facturas';
+  /** Solo puede pagar un cliente con rol USER. */
+  protected readonly canPay = computed(() => !this.auth.isAdmin());
+  protected readonly downloading = signal(false);
   protected readonly invoice = signal<CheckoutOrderDetail | null>(null);
   protected readonly loading = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -82,6 +83,9 @@ export class ProfileInvoiceDetailPage {
   protected readonly statusLabel = orderStatusLabel;
   protected readonly statusBadge = orderStatusBadge;
   protected readonly ticketLabel = ticketStatusLabel;
+  protected readonly fulfillmentLabel = fulfillmentLabel;
+  protected readonly fulfillmentBadge = fulfillmentBadge;
+  protected readonly historyLabel = historyLabel;
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.destroyFields());
@@ -168,6 +172,21 @@ export class ProfileInvoiceDetailPage {
     }
   }
 
+  protected async downloadInvoice(): Promise<void> {
+    const data = this.invoice();
+    if (!data || this.downloading()) return;
+
+    this.downloading.set(true);
+    try {
+      const blob = await this.service.downloadInvoice(data.order.id);
+      saveBlob(blob, `factura-${data.ticket?.number ?? data.order.code}.pdf`);
+    } catch (error) {
+      showError(getErrorMessage(await readBlobError(error)));
+    } finally {
+      this.downloading.set(false);
+    }
+  }
+
   private async load(): Promise<void> {
     const id = this.route.snapshot.paramMap.get('id');
     if (!id) return;
@@ -175,7 +194,7 @@ export class ProfileInvoiceDetailPage {
     this.loading.set(true);
     this.error.set(null);
     try {
-      const data = this.admin ? await this.adminService.getOrder(id) : await this.service.getOrder(id);
+      const data = await this.service.getOrder(id);
       this.invoice.set(data);
 
       if (this.autoOpenPayment && data.order.status === 'pending' && this.canPay()) {

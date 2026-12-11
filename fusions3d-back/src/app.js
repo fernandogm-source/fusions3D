@@ -21,6 +21,10 @@ const checkoutRoutes = require('./routes/checkout.routes');
 const orderRoutes = require('./routes/order.routes');
 const paymentRoutes = require('./routes/payment.routes');
 const stripeWebhookRoutes = require('./routes/stripe-webhook.routes');
+const couponRoutes = require('./routes/coupon.routes');
+const auditLogRoutes = require('./routes/audit-log.routes');
+const adminRoutes = require('./routes/admin.routes');
+const { requestContext } = require('./middlewares/request-context.middleware');
 const { _auth } = require('./middlewares/auth.middleware');
 const { _admin } = require('./middlewares/admin.middleware');
 const { validateJwtConfig } = require('./utils/jwt.util');
@@ -49,6 +53,8 @@ app.use('/api/payments/webhook', stripeWebhookRoutes);
 
 app.use(express.json());
 app.use(cookieParser());
+// Guarda la petición en curso para que la auditoría sepa quién hace cada cambio.
+app.use(requestContext);
 
 app.get('/health', (_req, res) => {
   res.status(200).json({
@@ -75,6 +81,9 @@ app.use('/api/roles', roleRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/reviews', reviewRoutes);
+app.use('/api/coupons', couponRoutes);
+app.use('/api/audit-logs', auditLogRoutes);
+app.use('/api/admin', adminRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

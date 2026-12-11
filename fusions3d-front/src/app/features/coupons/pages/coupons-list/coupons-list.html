@@ -1,0 +1,110 @@
+<section class="page-enter flex flex-col gap-8 pb-20">
+  <app-page-header
+    eyebrow="Ventas"
+    [title]="trashView() ? 'Papelera de cupones' : 'Cupones de descuento'"
+    [description]="!loaded() ? 'Cargando cupones…' : total() + (total() === 1 ? ' cupón' : ' cupones') + (trashView() ? ' en la papelera' : '') + ' · un cupón por pedido'"
+  >
+    @if (trashView()) {
+      <button type="button" (click)="setTrashView(false)" class="btn btn-secondary">Volver a cupones</button>
+    } @else {
+      <button type="button" (click)="setTrashView(true)" class="btn btn-secondary">Papelera</button>
+      <a routerLink="/admin/coupons/nuevo" class="btn btn-primary">+ Nuevo cupón</a>
+    }
+  </app-page-header>
+
+  <div class="flex flex-wrap items-end gap-3">
+    <div class="w-full max-w-sm">
+      <app-search-input [value]="search()" placeholder="Buscar por código…" (valueChange)="onSearch($event)" />
+    </div>
+    @if (!trashView()) {
+      <label class="flex flex-col gap-1.5 text-sm text-ink-muted">
+        Estado
+        <select class="input !w-40" [value]="filters()['status'] || ''" (change)="setFilter('status', $any($event.target).value)">
+          <option value="">Todos</option>
+          <option value="active">Vigentes</option>
+          <option value="scheduled">Programados</option>
+          <option value="expired">Caducados</option>
+          <option value="inactive">Desactivados</option>
+        </select>
+      </label>
+    }
+    @if (hasFilters()) {
+      <button type="button" class="btn btn-ghost" (click)="clearFilters()">Limpiar filtros</button>
+    }
+  </div>
+
+  @if (!loaded() && !error()) {
+    <app-table-skeleton [rows]="5" />
+  } @else if (error() && !items().length) {
+    <app-error-state title="No se pudieron cargar los cupones" [message]="error()!" (retry)="retry()" />
+  } @else if (!items().length) {
+    <app-empty-state
+      [title]="hasFilters() ? 'Sin resultados' : trashView() ? 'La papelera está vacía' : 'Todavía no hay cupones'"
+      [message]="hasFilters() ? 'Ningún cupón coincide con los filtros.' : trashView() ? 'Los cupones eliminados aparecerán aquí.' : 'Crea un cupón para ofrecer descuentos en el carrito.'"
+    >
+      @if (!trashView() && !hasFilters()) {
+        <a routerLink="/admin/coupons/nuevo" class="btn btn-primary">Crear cupón</a>
+      }
+    </app-empty-state>
+  } @else {
+    <div class="card overflow-x-auto p-0">
+      <table class="w-full min-w-[900px] border-collapse text-left text-sm">
+        <thead>
+          <tr class="table-head">
+            <th scope="col" class="w-10 py-3.5 pl-5">
+              <input type="checkbox" class="checkbox" aria-label="Seleccionar todos los cupones de la página" [checked]="allSelected()" (change)="toggleAll()" />
+            </th>
+            <th scope="col" class="px-5 py-3.5" appSortHeader="code" [activeSort]="sort()" [activeDir]="dir()" (sortChange)="onSort($event)">Código</th>
+            <th scope="col" class="px-5 py-3.5">Descuento</th>
+            <th scope="col" class="px-5 py-3.5">Condiciones</th>
+            <th scope="col" class="px-5 py-3.5" appSortHeader="usesCount" [activeSort]="sort()" [activeDir]="dir()" (sortChange)="onSort($event)">Usos</th>
+            <th scope="col" class="px-5 py-3.5" appSortHeader="expiresAt" [activeSort]="sort()" [activeDir]="dir()" (sortChange)="onSort($event)">Vigencia</th>
+            <th scope="col" class="px-5 py-3.5">Estado</th>
+            <th scope="col" class="px-5 py-3.5 text-right">Acciones</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (coupon of items(); track coupon._id) {
+            <tr class="table-row" [class.table-row-selected]="isSelected(coupon._id)">
+              <td class="py-4 pl-5">
+                <input type="checkbox" class="checkbox" [attr.aria-label]="'Seleccionar ' + coupon.code" [checked]="isSelected(coupon._id)" (change)="toggleSelect(coupon._id)" />
+              </td>
+              <td class="px-5 py-4">
+                <button type="button" class="font-mono font-semibold text-brand-light hover:underline" title="Copiar código" (click)="copy(coupon.code)">{{ coupon.code }}</button>
+                @if (coupon.description) { <p class="mt-1 max-w-[220px] truncate text-xs text-ink-faint">{{ coupon.description }}</p> }
+              </td>
+              <td class="px-5 py-4 font-semibold text-ink">{{ valueLabel(coupon) }}</td>
+              <td class="px-5 py-4 text-xs text-ink-muted">
+                @if (coupon.minOrderAmount) { <p>Mínimo {{ price(coupon.minOrderAmount) }}</p> }
+                <p>{{ coupon.maxUsesPerUser }} uso{{ coupon.maxUsesPerUser === 1 ? '' : 's' }} por cliente</p>
+              </td>
+              <td class="px-5 py-4 tabular-nums text-ink-muted">
+                <p><span class="text-ink">{{ coupon.usesCount }}</span>{{ coupon.maxUses ? ' / ' + coupon.maxUses : '' }}</p>
+                @if (coupon.totalDiscount) { <p class="text-xs text-ink-faint">−{{ price(coupon.totalDiscount) }} concedidos</p> }
+              </td>
+              <td class="px-5 py-4 text-xs text-ink-muted">
+                <p>{{ coupon.startsAt ? 'Desde ' + (coupon.startsAt | date: 'dd/MM/yyyy') : 'Desde ya' }}</p>
+                <p>{{ coupon.expiresAt ? 'Hasta ' + (coupon.expiresAt | date: 'dd/MM/yyyy HH:mm') : 'Sin caducidad' }}</p>
+              </td>
+              <td class="px-5 py-4"><span class="badge" [class]="states[coupon.state].badge">{{ states[coupon.state].label }}</span></td>
+              <td class="px-5 py-4">
+                <div class="flex justify-end gap-2">
+                  @if (trashView()) {
+                    <button type="button" (click)="restore(coupon)" class="btn btn-ghost !px-3 !py-1.5 text-xs text-success">Restaurar</button>
+                  } @else {
+                    <a [routerLink]="['/admin/coupons', coupon._id, 'editar']" class="btn btn-action btn-action-edit">Editar</a>
+                    <button type="button" (click)="toggle(coupon)" class="btn btn-action" [class.btn-action-deactivate]="coupon.isActive" [class.btn-action-activate]="!coupon.isActive">{{ coupon.isActive ? 'Desactivar' : 'Activar' }}</button>
+                    <button type="button" (click)="remove(coupon)" class="btn btn-action btn-action-delete">Eliminar</button>
+                  }
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <app-pagination [page]="page()" [totalPages]="totalPages()" (pageChange)="onPage($event)" />
+  }
+
+  <app-bulk-action-bar [count]="selectedCount()" [trashView]="trashView()" [busy]="bulkBusy()" (action)="runBulk($event)" (clear)="clearSelection()" />
+</section>

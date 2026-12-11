@@ -14,6 +14,7 @@
     "migrate:variant-color-slugs": "node scripts/backfill-variant-color-slugs.js",
     "migrate:drop-print-text-index": "node scripts/drop-print-text-index.js",
     "migrate:drop-orders-user-name-index": "node scripts/drop-orders-user-name-index.js",
+    "migrate:invoice-numbers": "node scripts/backfill-invoice-numbers.js",
     "audit:indexes": "node scripts/audit-indexes.js",
     "test": "node --test \"tests/unit/**/*.test.js\" \"tests/integration/**/*.test.js\""
   },
@@ -28,6 +29,7 @@
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^8.9.5",
     "morgan": "^1.12.1",
+    "pdfkit": "^0.21.0",
     "slugify": "^1.6.9",
     "stripe": "^23.2.0",
     "zod": "^4.6.5"

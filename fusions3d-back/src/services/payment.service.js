@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const repository = require('../repositories/checkout.repository');
 const checkoutService = require('./checkout.service');
+const couponService = require('./coupon.service');
 const stripeClient = require('../clients/stripe.client');
 const { withTransaction } = require('../utils/transaction.util');
 const { AppError } = require('../utils/app.error');
@@ -215,6 +216,34 @@ class PaymentService {
    */
   async cancel(userId, orderId) {
     const order = await this.findPendingOrder(userId, orderId);
+    await this.cancelPendingOrder(order);
+    return checkoutService.getOrder(userId, orderId);
+  }
+
+  /**
+   * Cancelación desde el panel. Solo pedidos pendientes de pago: como no hay reembolsos,
+   * un pedido ya pagado no se puede cancelar.
+   */
+  async cancelByAdmin(orderId, adminId, note = null) {
+    const order = await repository.findOrderById(orderId);
+    if (!order) {
+      throw new AppError('Pedido no encontrado', 404, 'ORDER_NOT_FOUND');
+    }
+    if (order.status !== 'pending') {
+      throw new AppError(
+        order.status === 'paid'
+          ? 'El pedido ya está pagado y no se puede cancelar'
+          : 'El pedido no está pendiente de pago',
+        409,
+        order.status === 'paid' ? 'ORDER_ALREADY_PAID' : 'ORDER_NOT_PENDING'
+      );
+    }
+
+    await this.cancelPendingOrder(order, { by: adminId, note });
+    return order;
+  }
+
+  async cancelPendingOrder(order, { by = null, note = null } = {}) {
     const payment = await this.findPayment(order._id);
 
     if (payment.stripePaymentIntentId) {
@@ -239,11 +268,12 @@ class PaymentService {
     }
 
     const cancelled = await withTransaction(async (session) => {
-      const updated = await repository.markOrderCancelled(order._id, session);
+      const updated = await repository.markOrderCancelled(order._id, session, { by, note });
       if (!updated) return null;
 
       await repository.markPaymentCancelled(order._id, session);
       await repository.cancelTicket(order._id, session);
+      await couponService.release(order._id, session);
       return updated;
     });
 
@@ -251,7 +281,7 @@ class PaymentService {
       throw new AppError('El pedido no está pendiente de pago', 409, 'ORDER_NOT_PENDING');
     }
 
-    return checkoutService.getOrder(userId, orderId);
+    return cancelled;
   }
 
   async findPendingOrder(userId, orderId) {
